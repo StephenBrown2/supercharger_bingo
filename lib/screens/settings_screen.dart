@@ -255,7 +255,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ListTile(
                   leading: const Icon(Icons.info),
                   title: const Text('Supercharger Bingo'),
-                  subtitle: const Text('Version 0.0.1'),
+                  subtitle: const Text('Version 0.1.0'),
                 ),
                 ListTile(
                   leading: const Icon(Icons.code),
