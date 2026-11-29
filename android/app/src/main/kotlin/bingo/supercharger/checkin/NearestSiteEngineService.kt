@@ -245,6 +245,8 @@ class NearestSiteEngineService : Service() {
         /** Settings the running engine started with, or null when stopped. */
         private var runningKey: String? = null
 
+        val isRunning get() = runningKey != null
+
         /** Starts the update, or restarts it when [key] changed. Opening
          *  the app again with the same settings leaves it alone. */
         fun start(context: Context, id: Int, key: String) {

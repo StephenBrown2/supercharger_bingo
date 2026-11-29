@@ -211,6 +211,9 @@ class _LoginScreenState extends State<LoginScreen> {
     final live = _canUseLiveLogin;
 
     return Scaffold(
+      // Opened from Settings or the map it has a back arrow; as the first
+      // screen it has nowhere to go back to.
+      appBar: Navigator.canPop(context) ? AppBar() : null,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(

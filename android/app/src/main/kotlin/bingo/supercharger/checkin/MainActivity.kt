@@ -42,6 +42,7 @@ class MainActivity : FlutterActivity() {
                         call.argument<String>("key")!!,
                     )
                     "stop" -> NearestSiteEngineService.stop(this@MainActivity)
+                    "isRunning" -> return@setMethodCallHandler result.success(NearestSiteEngineService.isRunning)
                     // A Live Update tap that launched the app, read once.
                     "takeLaunchSite" -> return@setMethodCallHandler result.success(takeSite(intent))
                     else -> return@setMethodCallHandler result.notImplemented()
