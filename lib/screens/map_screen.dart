@@ -67,6 +67,9 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   // Checkin drawer state
   bool _showCheckinDrawer = false;
+
+  /// Height the check-in drawer usually covers at the bottom of the map.
+  static const double _drawerClearance = 240;
   Position? _userPosition;
   List<SiteWithDistance> _nearbySites = [];
   Map<int, DateTime> _lastVisits = {};
@@ -515,7 +518,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
             // Zoom and recenter, bottom edge level with the legend
             Positioned(
-              bottom: _showCheckinDrawer ? 240 : 16,
+              bottom: _showCheckinDrawer ? _drawerClearance : 16,
               right: 16,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1501,7 +1504,10 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _mapController.fitCamera(
       CameraFit.bounds(
         bounds: bounds,
-        padding: const EdgeInsets.all(20),
+        // Clear the filter chips and site count above, the zoom buttons at
+        // the sides and the check-in drawer or legend below (about the same
+        // height), so no pin hugs an edge or hides under a control.
+        padding: const EdgeInsets.fromLTRB(56, 120, 72, _drawerClearance + 40),
         maxZoom: 16,
       ),
     );
