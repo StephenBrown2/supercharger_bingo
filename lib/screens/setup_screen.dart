@@ -234,56 +234,63 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
-      body: SafeArea(
-        child: !_loaded
-            ? const Center(child: CircularProgressIndicator())
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  LinearProgressIndicator(value: (_step + 1) / _stepCount),
-                  ValueListenableBuilder<bool>(
-                    valueListenable: SyncService.instance.userImporting,
-                    builder: (context, importing, child) => importing
-                        ? const Padding(
-                            padding: EdgeInsets.all(8),
-                            child: Text('Importing visits in the background'),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                  Expanded(
-                    child: ListView(
-                      padding: const EdgeInsets.all(24),
-                      children: switch (_step) {
-                        0 => _locationStep(theme),
-                        1 => _unitsStep(theme),
-                        2 => _distanceStep(theme),
-                        3 => _alertsStep(theme),
-                        _ => _themeStep(theme),
-                      },
+    // System Back steps back like the Back button, then closes the app.
+    return PopScope(
+      canPop: _step == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _step--);
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: !_loaded
+              ? const Center(child: CircularProgressIndicator())
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    LinearProgressIndicator(value: (_step + 1) / _stepCount),
+                    ValueListenableBuilder<bool>(
+                      valueListenable: SyncService.instance.userImporting,
+                      builder: (context, importing, child) => importing
+                          ? const Padding(
+                              padding: EdgeInsets.all(8),
+                              child: Text('Importing visits in the background'),
+                            )
+                          : const SizedBox.shrink(),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        if (_step > 0)
-                          TextButton(
-                            onPressed: () => setState(() => _step--),
-                            child: const Text('Back'),
-                          ),
-                        const Spacer(),
-                        FilledButton(
-                          onPressed: _saving ? null : _next,
-                          child: Text(
-                            _step == _stepCount - 1 ? 'Done' : 'Next',
-                          ),
-                        ),
-                      ],
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.all(24),
+                        children: switch (_step) {
+                          0 => _locationStep(theme),
+                          1 => _unitsStep(theme),
+                          2 => _distanceStep(theme),
+                          3 => _alertsStep(theme),
+                          _ => _themeStep(theme),
+                        },
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          if (_step > 0)
+                            TextButton(
+                              onPressed: () => setState(() => _step--),
+                              child: const Text('Back'),
+                            ),
+                          const Spacer(),
+                          FilledButton(
+                            onPressed: _saving ? null : _next,
+                            child: Text(
+                              _step == _stepCount - 1 ? 'Done' : 'Next',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }

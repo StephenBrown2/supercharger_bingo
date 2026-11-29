@@ -1110,7 +1110,9 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   ? const Center(child: CircularProgressIndicator())
                   : _nearbySites.isEmpty
                   ? Center(
-                      child: Padding(
+                      // Scrolls when a short screen, such as the Tesla split
+                      // browser, leaves the drawer too little height.
+                      child: SingleChildScrollView(
                         padding: const EdgeInsets.all(32),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,

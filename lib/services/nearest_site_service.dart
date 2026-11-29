@@ -114,6 +114,10 @@ class NearestSiteService {
     IsolateNameServer.lookupPortByName(_refreshPortName)?.send(null);
   }
 
+  /// Whether the Live Update service is showing now.
+  Future<bool> isRunning() async =>
+      _supported && await _service.invokeMethod<bool>('isRunning') == true;
+
   /// Route Live Update taps to the map. Call once at startup.
   Future<void> listenForTaps() async {
     if (!_supported) return;
