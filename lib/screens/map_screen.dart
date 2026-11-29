@@ -1332,7 +1332,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       await _loadNearbySites();
 
       // Then auto-zoom to include user and nearest site
-      _autoZoomMapToCheckin();
+      await _autoZoomMapToCheckin();
     } catch (e) {
       debugPrint('Failed to get location: $e');
       setState(() {
@@ -1462,7 +1462,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
   }
 
-  void _autoZoomMapToCheckin() {
+  Future<void> _autoZoomMapToCheckin() async {
     if (_userPosition == null || _siteFocused) return;
 
     final userLatLng = LatLng(
@@ -1470,13 +1470,35 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _userPosition!.longitude,
     );
 
-    if (_nearbySites.isEmpty) {
-      _mapController.move(userLatLng, _userPosition!.accuracy > 1000 ? 10 : 12);
-      return;
+    // Up to 3 nearest sites. With none in the check-in radius, show the
+    // nearest unvisited site within 1000 mi / 1500 km instead.
+    var sitesToShow = [for (final s in _nearbySites.take(3)) s.site];
+    if (sitesToShow.isEmpty) {
+      final settings = await DatabaseService.db.getUserSettings();
+      final fallbackKm = settings.unitSystem == UnitSystem.imperial
+          ? kmFromDisplay(1000, UnitSystem.imperial)
+          : 1500.0;
+      final unvisited = await DatabaseService.db.getSites(
+        status: SiteStatus.open,
+        visited: false,
+      );
+      sitesToShow = [
+        for (final s in nearbySites(
+          unvisited,
+          userLatLng.latitude,
+          userLatLng.longitude,
+          radiusKm: fallbackKm,
+          limit: 1,
+        ))
+          s.site,
+      ];
+      if (!mounted || _siteFocused) return;
     }
 
-    // Get up to 3 nearest sites for map bounds
-    final sitesToShow = _nearbySites.take(3).toList();
+    if (sitesToShow.isEmpty) {
+      _mapController.move(userLatLng, 10);
+      return;
+    }
 
     // Calculate bounds to include user and all sites to show
     double minLat = userLatLng.latitude;
@@ -1484,8 +1506,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     double minLng = userLatLng.longitude;
     double maxLng = userLatLng.longitude;
 
-    for (final siteWithDist in sitesToShow) {
-      final site = siteWithDist.site;
+    for (final site in sitesToShow) {
       if (site.latitude < minLat) minLat = site.latitude;
       if (site.latitude > maxLat) maxLat = site.latitude;
       if (site.longitude < minLng) minLng = site.longitude;
