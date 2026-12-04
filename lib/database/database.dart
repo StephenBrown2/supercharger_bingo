@@ -124,6 +124,10 @@ List<SiteWithDistance> nearbySites(
 /// colors and still follows the system light and dark setting.
 enum AppAppearance { light, dark, system, materialYou }
 
+/// Settings > Appearance > Navigation. [bar] is the standard Material
+/// navigation bar. [floating] is a floating toolbar with a Check-in button.
+enum NavigationStyle { bar, floating }
+
 /// How much of a check-in the supercharging.life detail actually carries.
 /// DATE_ONLY is a calendar date. TIMESTAMP also has a clock time.
 enum CheckinPrecision { dateOnly, timestamp }
@@ -320,6 +324,14 @@ class UserSettingsTable extends Table {
   TextColumn get appAppearance => textEnum<AppAppearance>().withDefault(
     Constant(AppAppearance.system.name),
   )();
+  TextColumn get navigationStyle => textEnum<NavigationStyle>().withDefault(
+    Constant(NavigationStyle.bar.name),
+  )();
+
+  /// The floating toolbar's Check-in button sits on the left for
+  /// left-handed use. Off puts it on the right.
+  BoolColumn get checkinButtonLeft =>
+      boolean().withDefault(const Constant(false))();
 
   /// When false, the nearby check-in list hides sites the user has already
   /// visited. Turn on to show those sites with their last visit date.
@@ -402,7 +414,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 26;
+  int get schemaVersion => 27;
 
   @override
   MigrationStrategy get migration {
@@ -752,6 +764,16 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(sites, sites.zip);
           }
           await delete(regionSyncs).go();
+        }
+        if (from < 27 && to >= 27) {
+          for (final column in <GeneratedColumn<Object>>[
+            userSettingsTable.navigationStyle,
+            userSettingsTable.checkinButtonLeft,
+          ]) {
+            if (!await _columnExists('user_settings', column.name)) {
+              await m.addColumn(userSettingsTable, column);
+            }
+          }
         }
       },
     );

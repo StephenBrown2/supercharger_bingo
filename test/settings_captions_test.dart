@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supercharger_bingo/database/database.dart';
 import 'package:supercharger_bingo/screens/settings_screen.dart';
 import 'package:supercharger_bingo/services/database_service.dart';
+import 'package:supercharger_bingo/theme/app_theme.dart';
 
 import 'support/test_sqlite3.dart';
 
@@ -24,6 +25,15 @@ Future<void> loadRoboto() async {
   await loader.load();
 }
 
+/// The floating style also shows the Check-in button side setting.
+Widget settingsApp() => AppearanceScope(
+  controller: AppearanceController(
+    AppAppearance.system,
+    navigationStyle: NavigationStyle.floating,
+  ),
+  child: const MaterialApp(home: SettingsScreen()),
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -38,7 +48,7 @@ void main() {
   testWidgets('notification grouping help explains how to exclude the app', (
     tester,
   ) async {
-    await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
+    await tester.pumpWidget(settingsApp());
     await tester.pumpAndSettle();
     final help = find.byTooltip('Notification grouping help');
     await tester.scrollUntilVisible(help, 300);
@@ -77,7 +87,7 @@ void main() {
       ),
     );
 
-    await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
+    await tester.pumpWidget(settingsApp());
     await tester.pumpAndSettle();
 
     final list = find.byType(Scrollable).first;

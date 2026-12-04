@@ -1,9 +1,12 @@
 import 'package:flutter/services.dart';
+import 'package:m3e_floating_toolbar/m3e_floating_toolbar.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../database/database.dart';
 import '../services/nearest_site_service.dart';
 import '../services/notification_service.dart';
 import '../services/sync_service.dart';
+import '../theme/app_theme.dart';
 import 'map_screen.dart';
 import 'settings_screen.dart';
 import 'visits_screen.dart';
@@ -115,12 +118,102 @@ class _AppShellState extends State<AppShell> {
       ) ??
       false;
 
+  static const _tabs = [
+    (icon: Icons.map_outlined, selected: Icons.map, label: 'Map'),
+    (icon: Icons.place_outlined, selected: Icons.place, label: 'Visits'),
+    (
+      icon: Icons.settings_outlined,
+      selected: Icons.settings,
+      label: 'Settings',
+    ),
+  ];
+
+  /// Floating tabs beside a separate Check-in button, on the side the user
+  /// chose in Settings. Pages scroll underneath it.
+  Widget _buildFloatingToolbar(bool checkinButtonLeft) {
+    final scheme = Theme.of(context).colorScheme;
+    final wide = MediaQuery.sizeOf(context).width >= 600;
+    return SafeArea(
+      minimum: const EdgeInsets.only(bottom: 16),
+      child: Align(
+        heightFactor: 1,
+        child: M3EFabHorizontalFloatingToolbar(
+          expanded: true,
+          // The bar and the Check-in button share one shadow depth.
+          decoration: const M3EFloatingToolbarDecoration(
+            expandedShadowElevation: 3,
+          ),
+          fabPosition: checkinButtonLeft
+              ? M3EFloatingToolbarHorizontalFabPosition.start
+              : M3EFloatingToolbarHorizontalFabPosition.end,
+          floatingActionButton: FloatingActionButton(
+            heroTag: 'checkin',
+            tooltip: _showCheckinDrawer ? 'Close check-in' : 'Check-in',
+            backgroundColor: scheme.primaryContainer,
+            foregroundColor: scheme.onPrimaryContainer,
+            elevation: 3,
+            onPressed: () => _onDestinationSelected(0),
+            child: Icon(_showCheckinDrawer ? Icons.close : Icons.bolt),
+          ),
+          content: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (i, tab) in _tabs.indexed)
+                if (!_showCheckinDrawer && _selectedIndex == i
+                    case final selected)
+                  Semantics(
+                    selected: selected,
+                    // Labels beside the icons once there is room, like the
+                    // Material 3 flexible navigation bar.
+                    child: wide
+                        ? TextButton.icon(
+                            style: TextButton.styleFrom(
+                              shape: const StadiumBorder(),
+                              minimumSize: const Size(64, 48),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                              ),
+                              backgroundColor: selected
+                                  ? scheme.secondaryContainer
+                                  : null,
+                              foregroundColor: scheme.onSurface,
+                            ),
+                            icon: Icon(selected ? tab.selected : tab.icon),
+                            label: Text(tab.label),
+                            onPressed: () => _onDestinationSelected(i + 1),
+                          )
+                        : IconButton(
+                            tooltip: tab.label,
+                            isSelected: selected,
+                            icon: Icon(tab.icon),
+                            selectedIcon: Icon(tab.selected),
+                            style: IconButton.styleFrom(
+                              shape: const StadiumBorder(),
+                              minimumSize: const Size(64, 48),
+                              backgroundColor: selected
+                                  ? scheme.secondaryContainer
+                                  : null,
+                              foregroundColor: scheme.onSurface,
+                            ),
+                            onPressed: () => _onDestinationSelected(i + 1),
+                          ),
+                  ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final appearance = AppearanceScope.of(context);
+    final floating = appearance.navigationStyle == NavigationStyle.floating;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: _onBack,
       child: Scaffold(
+        extendBody: floating,
         body: Column(
           children: [
             ValueListenableBuilder<bool>(
@@ -151,32 +244,34 @@ class _AppShellState extends State<AppShell> {
             ),
           ],
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _showCheckinDrawer ? 0 : _selectedIndex + 1,
-          onDestinationSelected: _onDestinationSelected,
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.bolt_outlined),
-              selectedIcon: Icon(Icons.bolt),
-              label: 'Check-in',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.map_outlined),
-              selectedIcon: Icon(Icons.map),
-              label: 'Map',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.place_outlined),
-              selectedIcon: Icon(Icons.place),
-              label: 'Visits',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.settings_outlined),
-              selectedIcon: Icon(Icons.settings),
-              label: 'Settings',
-            ),
-          ],
-        ),
+        bottomNavigationBar: floating
+            ? _buildFloatingToolbar(appearance.checkinButtonLeft)
+            : NavigationBar(
+                selectedIndex: _showCheckinDrawer ? 0 : _selectedIndex + 1,
+                onDestinationSelected: _onDestinationSelected,
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.bolt_outlined),
+                    selectedIcon: Icon(Icons.bolt),
+                    label: 'Check-in',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.map_outlined),
+                    selectedIcon: Icon(Icons.map),
+                    label: 'Map',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.place_outlined),
+                    selectedIcon: Icon(Icons.place),
+                    label: 'Visits',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.settings_outlined),
+                    selectedIcon: Icon(Icons.settings),
+                    label: 'Settings',
+                  ),
+                ],
+              ),
       ),
     );
   }

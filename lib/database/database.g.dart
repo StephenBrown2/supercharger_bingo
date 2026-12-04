@@ -3601,6 +3601,34 @@ class $UserSettingsTableTable extends UserSettingsTable
       ).withConverter<AppAppearance>(
         $UserSettingsTableTable.$converterappAppearance,
       );
+  @override
+  late final GeneratedColumnWithTypeConverter<NavigationStyle, String>
+  navigationStyle =
+      GeneratedColumn<String>(
+        'navigation_style',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: Constant(NavigationStyle.bar.name),
+      ).withConverter<NavigationStyle>(
+        $UserSettingsTableTable.$converternavigationStyle,
+      );
+  static const VerificationMeta _checkinButtonLeftMeta = const VerificationMeta(
+    'checkinButtonLeft',
+  );
+  @override
+  late final GeneratedColumn<bool> checkinButtonLeft = GeneratedColumn<bool>(
+    'checkin_button_left',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("checkin_button_left" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _includeVisitedNearbyMeta =
       const VerificationMeta('includeVisitedNearby');
   @override
@@ -3811,6 +3839,8 @@ class $UserSettingsTableTable extends UserSettingsTable
     checkinRadiusKm,
     unitSystem,
     appAppearance,
+    navigationStyle,
+    checkinButtonLeft,
     includeVisitedNearby,
     includeVehicleInPrivateNote,
     notifyNewSites,
@@ -3932,6 +3962,15 @@ class $UserSettingsTableTable extends UserSettingsTable
         checkinRadiusKm.isAcceptableOrUnknown(
           data['checkin_radius_km']!,
           _checkinRadiusKmMeta,
+        ),
+      );
+    }
+    if (data.containsKey('checkin_button_left')) {
+      context.handle(
+        _checkinButtonLeftMeta,
+        checkinButtonLeft.isAcceptableOrUnknown(
+          data['checkin_button_left']!,
+          _checkinButtonLeftMeta,
         ),
       );
     }
@@ -4155,6 +4194,17 @@ class $UserSettingsTableTable extends UserSettingsTable
           data['${effectivePrefix}app_appearance'],
         )!,
       ),
+      navigationStyle: $UserSettingsTableTable.$converternavigationStyle
+          .fromSql(
+            attachedDatabase.typeMapping.read(
+              DriftSqlType.string,
+              data['${effectivePrefix}navigation_style'],
+            )!,
+          ),
+      checkinButtonLeft: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}checkin_button_left'],
+      )!,
       includeVisitedNearby: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}include_visited_nearby'],
@@ -4243,6 +4293,10 @@ class $UserSettingsTableTable extends UserSettingsTable
   $converterappAppearance = const EnumNameConverter<AppAppearance>(
     AppAppearance.values,
   );
+  static JsonTypeConverter2<NavigationStyle, String, String>
+  $converternavigationStyle = const EnumNameConverter<NavigationStyle>(
+    NavigationStyle.values,
+  );
 }
 
 class UserSettingsTableData extends DataClass
@@ -4268,6 +4322,11 @@ class UserSettingsTableData extends DataClass
   final double checkinRadiusKm;
   final UnitSystem unitSystem;
   final AppAppearance appAppearance;
+  final NavigationStyle navigationStyle;
+
+  /// The floating toolbar's Check-in button sits on the left for
+  /// left-handed use. Off puts it on the right.
+  final bool checkinButtonLeft;
 
   /// When false, the nearby check-in list hides sites the user has already
   /// visited. Turn on to show those sites with their last visit date.
@@ -4321,6 +4380,8 @@ class UserSettingsTableData extends DataClass
     required this.checkinRadiusKm,
     required this.unitSystem,
     required this.appAppearance,
+    required this.navigationStyle,
+    required this.checkinButtonLeft,
     required this.includeVisitedNearby,
     required this.includeVehicleInPrivateNote,
     required this.notifyNewSites,
@@ -4393,6 +4454,14 @@ class UserSettingsTableData extends DataClass
         $UserSettingsTableTable.$converterappAppearance.toSql(appAppearance),
       );
     }
+    {
+      map['navigation_style'] = Variable<String>(
+        $UserSettingsTableTable.$converternavigationStyle.toSql(
+          navigationStyle,
+        ),
+      );
+    }
+    map['checkin_button_left'] = Variable<bool>(checkinButtonLeft);
     map['include_visited_nearby'] = Variable<bool>(includeVisitedNearby);
     map['include_vehicle_in_private_note'] = Variable<bool>(
       includeVehicleInPrivateNote,
@@ -4470,6 +4539,8 @@ class UserSettingsTableData extends DataClass
       checkinRadiusKm: Value(checkinRadiusKm),
       unitSystem: Value(unitSystem),
       appAppearance: Value(appAppearance),
+      navigationStyle: Value(navigationStyle),
+      checkinButtonLeft: Value(checkinButtonLeft),
       includeVisitedNearby: Value(includeVisitedNearby),
       includeVehicleInPrivateNote: Value(includeVehicleInPrivateNote),
       notifyNewSites: Value(notifyNewSites),
@@ -4540,6 +4611,9 @@ class UserSettingsTableData extends DataClass
       appAppearance: $UserSettingsTableTable.$converterappAppearance.fromJson(
         serializer.fromJson<String>(json['appAppearance']),
       ),
+      navigationStyle: $UserSettingsTableTable.$converternavigationStyle
+          .fromJson(serializer.fromJson<String>(json['navigationStyle'])),
+      checkinButtonLeft: serializer.fromJson<bool>(json['checkinButtonLeft']),
       includeVisitedNearby: serializer.fromJson<bool>(
         json['includeVisitedNearby'],
       ),
@@ -4606,6 +4680,12 @@ class UserSettingsTableData extends DataClass
       'appAppearance': serializer.toJson<String>(
         $UserSettingsTableTable.$converterappAppearance.toJson(appAppearance),
       ),
+      'navigationStyle': serializer.toJson<String>(
+        $UserSettingsTableTable.$converternavigationStyle.toJson(
+          navigationStyle,
+        ),
+      ),
+      'checkinButtonLeft': serializer.toJson<bool>(checkinButtonLeft),
       'includeVisitedNearby': serializer.toJson<bool>(includeVisitedNearby),
       'includeVehicleInPrivateNote': serializer.toJson<bool>(
         includeVehicleInPrivateNote,
@@ -4650,6 +4730,8 @@ class UserSettingsTableData extends DataClass
     double? checkinRadiusKm,
     UnitSystem? unitSystem,
     AppAppearance? appAppearance,
+    NavigationStyle? navigationStyle,
+    bool? checkinButtonLeft,
     bool? includeVisitedNearby,
     bool? includeVehicleInPrivateNote,
     bool? notifyNewSites,
@@ -4687,6 +4769,8 @@ class UserSettingsTableData extends DataClass
     checkinRadiusKm: checkinRadiusKm ?? this.checkinRadiusKm,
     unitSystem: unitSystem ?? this.unitSystem,
     appAppearance: appAppearance ?? this.appAppearance,
+    navigationStyle: navigationStyle ?? this.navigationStyle,
+    checkinButtonLeft: checkinButtonLeft ?? this.checkinButtonLeft,
     includeVisitedNearby: includeVisitedNearby ?? this.includeVisitedNearby,
     includeVehicleInPrivateNote:
         includeVehicleInPrivateNote ?? this.includeVehicleInPrivateNote,
@@ -4759,6 +4843,12 @@ class UserSettingsTableData extends DataClass
       appAppearance: data.appAppearance.present
           ? data.appAppearance.value
           : this.appAppearance,
+      navigationStyle: data.navigationStyle.present
+          ? data.navigationStyle.value
+          : this.navigationStyle,
+      checkinButtonLeft: data.checkinButtonLeft.present
+          ? data.checkinButtonLeft.value
+          : this.checkinButtonLeft,
       includeVisitedNearby: data.includeVisitedNearby.present
           ? data.includeVisitedNearby.value
           : this.includeVisitedNearby,
@@ -4826,6 +4916,8 @@ class UserSettingsTableData extends DataClass
           ..write('checkinRadiusKm: $checkinRadiusKm, ')
           ..write('unitSystem: $unitSystem, ')
           ..write('appAppearance: $appAppearance, ')
+          ..write('navigationStyle: $navigationStyle, ')
+          ..write('checkinButtonLeft: $checkinButtonLeft, ')
           ..write('includeVisitedNearby: $includeVisitedNearby, ')
           ..write('includeVehicleInPrivateNote: $includeVehicleInPrivateNote, ')
           ..write('notifyNewSites: $notifyNewSites, ')
@@ -4866,6 +4958,8 @@ class UserSettingsTableData extends DataClass
     checkinRadiusKm,
     unitSystem,
     appAppearance,
+    navigationStyle,
+    checkinButtonLeft,
     includeVisitedNearby,
     includeVehicleInPrivateNote,
     notifyNewSites,
@@ -4903,6 +4997,8 @@ class UserSettingsTableData extends DataClass
           other.checkinRadiusKm == this.checkinRadiusKm &&
           other.unitSystem == this.unitSystem &&
           other.appAppearance == this.appAppearance &&
+          other.navigationStyle == this.navigationStyle &&
+          other.checkinButtonLeft == this.checkinButtonLeft &&
           other.includeVisitedNearby == this.includeVisitedNearby &&
           other.includeVehicleInPrivateNote ==
               this.includeVehicleInPrivateNote &&
@@ -4941,6 +5037,8 @@ class UserSettingsTableCompanion
   final Value<double> checkinRadiusKm;
   final Value<UnitSystem> unitSystem;
   final Value<AppAppearance> appAppearance;
+  final Value<NavigationStyle> navigationStyle;
+  final Value<bool> checkinButtonLeft;
   final Value<bool> includeVisitedNearby;
   final Value<bool> includeVehicleInPrivateNote;
   final Value<bool> notifyNewSites;
@@ -4974,6 +5072,8 @@ class UserSettingsTableCompanion
     this.checkinRadiusKm = const Value.absent(),
     this.unitSystem = const Value.absent(),
     this.appAppearance = const Value.absent(),
+    this.navigationStyle = const Value.absent(),
+    this.checkinButtonLeft = const Value.absent(),
     this.includeVisitedNearby = const Value.absent(),
     this.includeVehicleInPrivateNote = const Value.absent(),
     this.notifyNewSites = const Value.absent(),
@@ -5008,6 +5108,8 @@ class UserSettingsTableCompanion
     this.checkinRadiusKm = const Value.absent(),
     this.unitSystem = const Value.absent(),
     this.appAppearance = const Value.absent(),
+    this.navigationStyle = const Value.absent(),
+    this.checkinButtonLeft = const Value.absent(),
     this.includeVisitedNearby = const Value.absent(),
     this.includeVehicleInPrivateNote = const Value.absent(),
     this.notifyNewSites = const Value.absent(),
@@ -5042,6 +5144,8 @@ class UserSettingsTableCompanion
     Expression<double>? checkinRadiusKm,
     Expression<String>? unitSystem,
     Expression<String>? appAppearance,
+    Expression<String>? navigationStyle,
+    Expression<bool>? checkinButtonLeft,
     Expression<bool>? includeVisitedNearby,
     Expression<bool>? includeVehicleInPrivateNote,
     Expression<bool>? notifyNewSites,
@@ -5077,6 +5181,8 @@ class UserSettingsTableCompanion
       if (checkinRadiusKm != null) 'checkin_radius_km': checkinRadiusKm,
       if (unitSystem != null) 'unit_system': unitSystem,
       if (appAppearance != null) 'app_appearance': appAppearance,
+      if (navigationStyle != null) 'navigation_style': navigationStyle,
+      if (checkinButtonLeft != null) 'checkin_button_left': checkinButtonLeft,
       if (includeVisitedNearby != null)
         'include_visited_nearby': includeVisitedNearby,
       if (includeVehicleInPrivateNote != null)
@@ -5121,6 +5227,8 @@ class UserSettingsTableCompanion
     Value<double>? checkinRadiusKm,
     Value<UnitSystem>? unitSystem,
     Value<AppAppearance>? appAppearance,
+    Value<NavigationStyle>? navigationStyle,
+    Value<bool>? checkinButtonLeft,
     Value<bool>? includeVisitedNearby,
     Value<bool>? includeVehicleInPrivateNote,
     Value<bool>? notifyNewSites,
@@ -5155,6 +5263,8 @@ class UserSettingsTableCompanion
       checkinRadiusKm: checkinRadiusKm ?? this.checkinRadiusKm,
       unitSystem: unitSystem ?? this.unitSystem,
       appAppearance: appAppearance ?? this.appAppearance,
+      navigationStyle: navigationStyle ?? this.navigationStyle,
+      checkinButtonLeft: checkinButtonLeft ?? this.checkinButtonLeft,
       includeVisitedNearby: includeVisitedNearby ?? this.includeVisitedNearby,
       includeVehicleInPrivateNote:
           includeVehicleInPrivateNote ?? this.includeVehicleInPrivateNote,
@@ -5250,6 +5360,16 @@ class UserSettingsTableCompanion
         ),
       );
     }
+    if (navigationStyle.present) {
+      map['navigation_style'] = Variable<String>(
+        $UserSettingsTableTable.$converternavigationStyle.toSql(
+          navigationStyle.value,
+        ),
+      );
+    }
+    if (checkinButtonLeft.present) {
+      map['checkin_button_left'] = Variable<bool>(checkinButtonLeft.value);
+    }
     if (includeVisitedNearby.present) {
       map['include_visited_nearby'] = Variable<bool>(
         includeVisitedNearby.value,
@@ -5332,6 +5452,8 @@ class UserSettingsTableCompanion
           ..write('checkinRadiusKm: $checkinRadiusKm, ')
           ..write('unitSystem: $unitSystem, ')
           ..write('appAppearance: $appAppearance, ')
+          ..write('navigationStyle: $navigationStyle, ')
+          ..write('checkinButtonLeft: $checkinButtonLeft, ')
           ..write('includeVisitedNearby: $includeVisitedNearby, ')
           ..write('includeVehicleInPrivateNote: $includeVehicleInPrivateNote, ')
           ..write('notifyNewSites: $notifyNewSites, ')
@@ -8074,6 +8196,8 @@ typedef $$UserSettingsTableTableCreateCompanionBuilder =
       Value<double> checkinRadiusKm,
       Value<UnitSystem> unitSystem,
       Value<AppAppearance> appAppearance,
+      Value<NavigationStyle> navigationStyle,
+      Value<bool> checkinButtonLeft,
       Value<bool> includeVisitedNearby,
       Value<bool> includeVehicleInPrivateNote,
       Value<bool> notifyNewSites,
@@ -8109,6 +8233,8 @@ typedef $$UserSettingsTableTableUpdateCompanionBuilder =
       Value<double> checkinRadiusKm,
       Value<UnitSystem> unitSystem,
       Value<AppAppearance> appAppearance,
+      Value<NavigationStyle> navigationStyle,
+      Value<bool> checkinButtonLeft,
       Value<bool> includeVisitedNearby,
       Value<bool> includeVehicleInPrivateNote,
       Value<bool> notifyNewSites,
@@ -8223,6 +8349,17 @@ class $$UserSettingsTableTableFilterComposer
   get appAppearance => $composableBuilder(
     column: $table.appAppearance,
     builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<NavigationStyle, NavigationStyle, String>
+  get navigationStyle => $composableBuilder(
+    column: $table.navigationStyle,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<bool> get checkinButtonLeft => $composableBuilder(
+    column: $table.checkinButtonLeft,
+    builder: (column) => ColumnFilters(column),
   );
 
   ColumnFilters<bool> get includeVisitedNearby => $composableBuilder(
@@ -8395,6 +8532,16 @@ class $$UserSettingsTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get navigationStyle => $composableBuilder(
+    column: $table.navigationStyle,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get checkinButtonLeft => $composableBuilder(
+    column: $table.checkinButtonLeft,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get includeVisitedNearby => $composableBuilder(
     column: $table.includeVisitedNearby,
     builder: (column) => ColumnOrderings(column),
@@ -8562,6 +8709,17 @@ class $$UserSettingsTableTableAnnotationComposer
         builder: (column) => column,
       );
 
+  GeneratedColumnWithTypeConverter<NavigationStyle, String>
+  get navigationStyle => $composableBuilder(
+    column: $table.navigationStyle,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get checkinButtonLeft => $composableBuilder(
+    column: $table.checkinButtonLeft,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<bool> get includeVisitedNearby => $composableBuilder(
     column: $table.includeVisitedNearby,
     builder: (column) => column,
@@ -8694,6 +8852,8 @@ class $$UserSettingsTableTableTableManager
                 Value<double> checkinRadiusKm = const Value.absent(),
                 Value<UnitSystem> unitSystem = const Value.absent(),
                 Value<AppAppearance> appAppearance = const Value.absent(),
+                Value<NavigationStyle> navigationStyle = const Value.absent(),
+                Value<bool> checkinButtonLeft = const Value.absent(),
                 Value<bool> includeVisitedNearby = const Value.absent(),
                 Value<bool> includeVehicleInPrivateNote = const Value.absent(),
                 Value<bool> notifyNewSites = const Value.absent(),
@@ -8729,6 +8889,8 @@ class $$UserSettingsTableTableTableManager
                 checkinRadiusKm: checkinRadiusKm,
                 unitSystem: unitSystem,
                 appAppearance: appAppearance,
+                navigationStyle: navigationStyle,
+                checkinButtonLeft: checkinButtonLeft,
                 includeVisitedNearby: includeVisitedNearby,
                 includeVehicleInPrivateNote: includeVehicleInPrivateNote,
                 notifyNewSites: notifyNewSites,
@@ -8764,6 +8926,8 @@ class $$UserSettingsTableTableTableManager
                 Value<double> checkinRadiusKm = const Value.absent(),
                 Value<UnitSystem> unitSystem = const Value.absent(),
                 Value<AppAppearance> appAppearance = const Value.absent(),
+                Value<NavigationStyle> navigationStyle = const Value.absent(),
+                Value<bool> checkinButtonLeft = const Value.absent(),
                 Value<bool> includeVisitedNearby = const Value.absent(),
                 Value<bool> includeVehicleInPrivateNote = const Value.absent(),
                 Value<bool> notifyNewSites = const Value.absent(),
@@ -8799,6 +8963,8 @@ class $$UserSettingsTableTableTableManager
                 checkinRadiusKm: checkinRadiusKm,
                 unitSystem: unitSystem,
                 appAppearance: appAppearance,
+                navigationStyle: navigationStyle,
+                checkinButtonLeft: checkinButtonLeft,
                 includeVisitedNearby: includeVisitedNearby,
                 includeVehicleInPrivateNote: includeVehicleInPrivateNote,
                 notifyNewSites: notifyNewSites,

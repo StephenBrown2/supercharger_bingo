@@ -278,7 +278,14 @@ void main() {
   testWidgets('settings can include visited sites in the nearby list', (
     tester,
   ) async {
-    await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
+    final appearance = AppearanceController(AppAppearance.system);
+    addTearDown(appearance.dispose);
+    await tester.pumpWidget(
+      AppearanceScope(
+        controller: appearance,
+        child: const MaterialApp(home: SettingsScreen()),
+      ),
+    );
     await tester.pumpAndSettle();
     expect((await db.getUserSettings()).includeVisitedNearby, isFalse);
     expect((await db.getUserSettings()).notifyNewSites, isTrue);

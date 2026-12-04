@@ -357,6 +357,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Scaffold(
       // No app bar: the tab already says Settings.
       body: SafeArea(
+        // The list scrolls under a floating toolbar and pads its end clear.
+        bottom: false,
         child: _isLoading
             ? const Center(child: CircularProgressIndicator())
             : ListView(
@@ -389,6 +391,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _showThemePicker,
                   ),
+                  ..._buildNavigationTiles(theme),
                   ListTile(
                     leading: const Icon(Icons.straighten),
                     title: const Text('Distance Units'),
@@ -936,6 +939,76 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (saved == null || !mounted) return;
     setState(() => applyKm(kmFromDisplay(saved, units)));
     await _saveSettings();
+  }
+
+  List<Widget> _buildNavigationTiles(ThemeData theme) {
+    final appearance = AppearanceScope.of(context);
+    final left = appearance.checkinButtonLeft;
+    final scheme = theme.colorScheme;
+    void flipSide() => appearance.updateNavigation(checkinButtonLeft: !left);
+    return [
+      ListTile(
+        leading: const Icon(Icons.call_to_action_outlined),
+        title: const Text('Navigation'),
+        subtitle: Text(navigationStyleLabel(appearance.navigationStyle)),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: _showNavigationPicker,
+      ),
+      if (appearance.navigationStyle == NavigationStyle.floating)
+        // A side, not on or off: the switch always looks on and its thumb
+        // sits on the same side as the Check-in button.
+        ListTile(
+          contentPadding: const EdgeInsetsDirectional.only(start: 40, end: 24),
+          leading: const Icon(Icons.back_hand_outlined),
+          title: const Text('Check-in button side'),
+          subtitle: Text(
+            left ? 'Left, for left-handed use' : 'Right, for right-handed use',
+          ),
+          onTap: flipSide,
+          trailing: ExcludeSemantics(
+            child: Switch(
+              value: !left,
+              onChanged: (_) => flipSide(),
+              trackColor: WidgetStatePropertyAll(scheme.primary),
+              thumbColor: WidgetStatePropertyAll(scheme.onPrimary),
+              trackOutlineColor: const WidgetStatePropertyAll(
+                Colors.transparent,
+              ),
+              // An empty icon in both states keeps the thumb full size.
+              thumbIcon: const WidgetStatePropertyAll(Icon(null)),
+            ),
+          ),
+        ),
+    ];
+  }
+
+  void _showNavigationPicker() {
+    final appearance = AppearanceScope.of(context);
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Navigation'),
+        content: RadioGroup<NavigationStyle>(
+          groupValue: appearance.navigationStyle,
+          onChanged: (value) {
+            if (value == null) return;
+            Navigator.pop(dialogContext);
+            appearance.updateNavigation(style: value);
+          },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final style in NavigationStyle.values)
+                RadioListTile<NavigationStyle>(
+                  title: Text(navigationStyleLabel(style)),
+                  subtitle: Text(navigationStyleDetail(style)),
+                  value: style,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _showThemePicker() {
