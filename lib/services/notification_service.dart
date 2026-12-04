@@ -503,15 +503,11 @@ class NotificationService {
     double distanceKm,
     UnitSystem units,
   ) async {
-    final street = site.street?.trim() ?? '';
-    // The Live Update's line, such as "V3 · 1315 N State St".
-    final details = street.isEmpty
-        ? siteTypeLabel(site)
-        : withSiteType(site, street);
-    final body = [
-      '${site.name} just opened ${formatDistance(distanceKm, units)} away',
-      ?details,
-    ].join('\n');
+    // Such as "V4 · Laguna Niguel, CA · 495.9 mi".
+    final body = withSiteType(
+      site,
+      '${site.name} · ${formatDistance(distanceKm, units)}',
+    );
     await _notifications.show(
       id: site.siteId,
       title: 'New Supercharger Nearby!',
@@ -525,8 +521,6 @@ class NotificationService {
           importance: Importance.high,
           priority: Priority.high,
           icon: 'ic_stat_bolt',
-          // Shows the type and street line when expanded.
-          styleInformation: BigTextStyleInformation(body),
         ),
         iOS: const DarwinNotificationDetails(
           presentAlert: true,
