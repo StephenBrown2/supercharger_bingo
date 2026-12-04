@@ -155,6 +155,7 @@ class Sites extends Table {
   RealColumn get latitude => real().withDefault(const Constant(0.0))();
   RealColumn get longitude => real().withDefault(const Constant(0.0))();
   TextColumn get street => text().nullable()();
+  TextColumn get zip => text().nullable()();
   TextColumn get city => text().nullable()();
   TextColumn get state => text().nullable()();
   TextColumn get country => text().withDefault(const Constant('Unknown'))();
@@ -401,7 +402,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 25;
+  int get schemaVersion => 26;
 
   @override
   MigrationStrategy get migration {
@@ -743,6 +744,14 @@ class AppDatabase extends _$AppDatabase {
             userSettingsTable,
             userSettingsTable.nearestSiteShowDirection,
           );
+        }
+        if (from < 26 && to >= 26) {
+          // The site card shows the zip. Forget the cursors to reload every
+          // site once, as v22 did for the street.
+          if (!await _columnExists('sites', 'zip')) {
+            await m.addColumn(sites, sites.zip);
+          }
+          await delete(regionSyncs).go();
         }
       },
     );

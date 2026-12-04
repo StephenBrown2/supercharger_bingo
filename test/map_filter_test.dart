@@ -63,6 +63,16 @@ void main() {
           entry.value,
         );
       }
+      expect(
+        {for (final s in sites) s.siteId: withSiteType(s, 'Main St')},
+        {
+          1: 'V2/V3 · Main St',
+          2: 'V4 · Main St',
+          3: 'Urban · Main St',
+          4: 'V3 · Main St',
+          5: 'Main St',
+        },
+      );
     },
   );
 
