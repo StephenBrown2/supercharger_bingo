@@ -217,7 +217,7 @@ void main() {
         expect(find.byType(BottomSheet, skipOffstage: false), findsOneWidget);
         expect(find.text('Site $siteId'), findsOneWidget);
       }
-      await tester.tap(find.text('Close'));
+      await tester.tap(find.byTooltip('Close'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(BottomSheet, skipOffstage: false), findsNothing);
@@ -237,7 +237,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Site 2'), findsOneWidget);
       expect(find.byType(BottomSheet, skipOffstage: false), findsOneWidget);
-      await tester.tap(find.text('Close'));
+      await tester.tap(find.byTooltip('Close'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       tester.view.physicalSize = const Size(411, 923);
