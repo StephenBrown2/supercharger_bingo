@@ -7,6 +7,7 @@ import 'package:workmanager/workmanager.dart';
 
 import '../database/database.dart';
 import '../models/supercharge_info.dart';
+import '../screens/map_site_type.dart';
 import 'alert_rules.dart';
 import 'api_service.dart';
 import 'background/background_stub.dart'
@@ -502,11 +503,19 @@ class NotificationService {
     double distanceKm,
     UnitSystem units,
   ) async {
+    final street = site.street?.trim() ?? '';
+    // The Live Update's line, such as "V3 · 1315 N State St".
+    final details = street.isEmpty
+        ? siteTypeLabel(site)
+        : withSiteType(site, street);
+    final body = [
+      '${site.name} just opened ${formatDistance(distanceKm, units)} away',
+      ?details,
+    ].join('\n');
     await _notifications.show(
       id: site.siteId,
       title: 'New Supercharger Nearby!',
-      body:
-          '${site.name} just opened ${formatDistance(distanceKm, units)} away',
+      body: body,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           newSuperchargersChannelId,
@@ -516,6 +525,8 @@ class NotificationService {
           importance: Importance.high,
           priority: Priority.high,
           icon: 'ic_stat_bolt',
+          // Shows the type and street line when expanded.
+          styleInformation: BigTextStyleInformation(body),
         ),
         iOS: const DarwinNotificationDetails(
           presentAlert: true,
