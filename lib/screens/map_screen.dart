@@ -924,7 +924,22 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(site.name, style: Theme.of(context).textTheme.titleLarge),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    site.name,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context),
+                  tooltip: 'Close',
+                ),
+              ],
+            ),
             const SizedBox(height: 8),
             if (site.street?.trim() case final street? when street.isNotEmpty)
               Text(street),
@@ -956,12 +971,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Close'),
-                ),
                 if (canNavigateToSite) ...[
-                  const SizedBox(width: 8),
                   FilledButton.tonalIcon(
                     onPressed: () async {
                       final messenger = ScaffoldMessenger.of(context);
