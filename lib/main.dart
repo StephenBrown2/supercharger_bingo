@@ -35,13 +35,26 @@ void main() async {
       onError: (_) => -1,
     ),
   });
-  runApp(SuperchargerBingoApp(initialAppearance: settings.appAppearance));
+  runApp(
+    SuperchargerBingoApp(
+      initialAppearance: settings.appAppearance,
+      initialNavigationStyle: settings.navigationStyle,
+      initialCheckinButtonLeft: settings.checkinButtonLeft,
+    ),
+  );
 }
 
 class SuperchargerBingoApp extends StatefulWidget {
-  const SuperchargerBingoApp({super.key, required this.initialAppearance});
+  const SuperchargerBingoApp({
+    super.key,
+    required this.initialAppearance,
+    this.initialNavigationStyle = NavigationStyle.bar,
+    this.initialCheckinButtonLeft = false,
+  });
 
   final AppAppearance initialAppearance;
+  final NavigationStyle initialNavigationStyle;
+  final bool initialCheckinButtonLeft;
 
   @override
   State<SuperchargerBingoApp> createState() => _SuperchargerBingoAppState();
@@ -56,7 +69,11 @@ class _SuperchargerBingoAppState extends State<SuperchargerBingoApp> {
   @override
   void initState() {
     super.initState();
-    _appearance = AppearanceController(widget.initialAppearance);
+    _appearance = AppearanceController(
+      widget.initialAppearance,
+      navigationStyle: widget.initialNavigationStyle,
+      checkinButtonLeft: widget.initialCheckinButtonLeft,
+    );
     _checkAuthStatus();
   }
 

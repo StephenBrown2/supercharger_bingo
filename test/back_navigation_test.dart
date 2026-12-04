@@ -132,9 +132,84 @@ void main() {
     expect(bar().selectedIndex, 1);
     expect(exits, 0);
 
+    // Flung down past its resting height, the drawer closes itself.
+    await tester.tap(find.text('Check-in'));
+    await settle();
+    // The slide up starts on the frame after the drawer is built.
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(bar().selectedIndex, 0);
+    await tester.flingFrom(
+      tester.getCenter(find.byIcon(Icons.near_me)),
+      const Offset(0, 600),
+      2000,
+    );
+    await settle();
+    expect(bar().selectedIndex, 1);
+    expect(find.byType(DraggableScrollableSheet), findsNothing);
+
     // No Live Update off Android, so no prompt.
     await back(tester);
     expect(exits, 1);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  testWidgets('Floating toolbar puts Check-in on the chosen side', (
+    tester,
+  ) async {
+    final appearance = AppearanceController(
+      AppAppearance.system,
+      navigationStyle: NavigationStyle.floating,
+    );
+    addTearDown(appearance.dispose);
+    // Phone width: icon-only tabs.
+    tester.view.physicalSize = const Size(411, 923);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      AppearanceScope(
+        controller: appearance,
+        child: const MaterialApp(home: AppShell()),
+      ),
+    );
+    tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'flutter.baseflow.com/geolocator_updates',
+      const StandardMethodCodec().encodeSuccessEnvelope({
+        'latitude': 40.0,
+        'longitude': -100.0,
+        'timestamp': 0,
+        'accuracy': 10.0,
+        'altitude': 0.0,
+        'heading': 0.0,
+        'speed': 0.0,
+        'speed_accuracy': 0.0,
+      }),
+      (_) {},
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(NavigationBar), findsNothing);
+    final checkin = find.byTooltip('Check-in');
+    double dx(String tooltip) => tester.getCenter(find.byTooltip(tooltip)).dx;
+
+    expect(dx('Check-in'), greaterThan(dx('Settings')));
+    await tester.runAsync(
+      () => appearance.updateNavigation(checkinButtonLeft: true),
+    );
+    await tester.pumpAndSettle();
+    expect(dx('Check-in'), lessThan(dx('Map')));
+    expect((await db.getUserSettings()).checkinButtonLeft, isTrue);
+
+    expect(checkin, findsOneWidget);
+
+    // Wider windows show each tab's label beside its icon.
+    expect(find.text('Settings'), findsNothing);
+    tester.view.physicalSize = const Size(800, 923);
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump();

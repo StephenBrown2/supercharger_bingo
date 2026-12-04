@@ -181,6 +181,8 @@ class _VisitsScreenState extends State<VisitsScreen> {
     // No app bar: the tab already says Visits.
     return Scaffold(
       body: SafeArea(
+        // The list scrolls under a floating toolbar and pads its end clear.
+        bottom: false,
         child: visits == null
             ? const Center(child: CircularProgressIndicator())
             : visits.isEmpty

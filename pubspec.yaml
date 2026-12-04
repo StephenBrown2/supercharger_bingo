@@ -1,7 +1,7 @@
 name: supercharger_bingo
 description: "Fast check-in interface for supercharging.life - track Tesla Supercharger visits"
 publish_to: "none"
-version: 0.7.0+8
+version: 0.8.0+9
 
 environment:
   sdk: ^3.10.1
@@ -61,6 +61,7 @@ dependencies:
   url_launcher: ^6.3.3
   flutter_map_vector_tiles: ^2.12.0
   flutter_mapigrade: 0.0.4
+  m3e_floating_toolbar: ^1.0.1
 
 dev_dependencies:
   flutter_test:

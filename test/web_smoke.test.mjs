@@ -104,7 +104,7 @@ for (const [width, height, deviceScaleFactor] of profiles) {
         await page.getByRole('textbox', { name: 'Private note (optional)' }).waitFor();
         await page.getByRole('button', { name: 'Check In', exact: true }).last().evaluate(el => el.click());
         await page.getByRole('textbox', { name: 'Private note (optional)' }).waitFor({ state: 'hidden' });
-        await page.getByRole('button', { name: 'Close', exact: true }).waitFor({ state: 'hidden' });
+        await page.getByText(/^(Nearby|All) Superchargers$/).waitFor({ state: 'hidden' });
         await page.waitForTimeout(450);
         await page.touchscreen.tap(width * 5 / 8, height - 35);
         await page.getByRole('button', { name: 'Discard check-in', exact: true }).waitFor();

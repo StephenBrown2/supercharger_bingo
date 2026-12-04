@@ -95,7 +95,7 @@ async function finishSetup(page, allow = true) {
 
 async function openDrawer(page) {
   await page.touchscreen.tap(773 / 8, 601 - 35);
-  await page.getByRole('button', { name: 'Close', exact: true }).waitFor();
+  await page.getByText(/^(Nearby|All) Superchargers$/).waitFor();
   await page.waitForTimeout(450);
 }
 

@@ -63,26 +63,60 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   bool _isLocating = false;
   bool _receivedLiveFix = false;
   late AnimationController _locationAnimController;
-  late AnimationController _drawerAnimController;
-  // 0 at the drawer's resting height, 1 dragged up to its tallest.
-  late AnimationController _drawerExpandController;
+  final _sheetController = DraggableScrollableController();
   Stream<LocationMarkerPosition?>? _locationMarkerStream;
   Stream<LocationMarkerHeading?>? _headingStream;
 
   // Checkin drawer state
   bool _showCheckinDrawer = false;
 
-  /// Resting height of the check-in drawer at the bottom of the map. Fixed:
-  /// the slide moves by a fraction of it, so a height that changed as the
-  /// list loaded made the drawer jump. Dragging it up adds up to half again.
+  /// Resting height of the check-in drawer at the bottom of the map, above
+  /// any floating toolbar. Fixed, so it does not jump as the list loads.
+  /// Dragging it up adds up to half again.
   double get _drawerHeight => MediaQuery.sizeOf(context).height * 0.4;
 
-  // Open and close eased; a drag in between follows the finger.
-  void _openDrawer() =>
-      _drawerAnimController.animateTo(1, curve: Curves.easeInOut);
-  Future<void> _hideDrawer() async {
-    await _drawerAnimController.animateBack(0, curve: Curves.easeInOut);
-    _drawerExpandController.value = 0;
+  /// The drawer's snap sizes as fractions of the map. Set on each build.
+  double _sheetRest = 0.4;
+  bool _sheetOpening = false;
+  bool _sheetClosing = false;
+  static const _sheetMotion = Duration(milliseconds: 300);
+
+  /// Slides the drawer up from closed to its resting height.
+  void _openDrawer() {
+    _sheetOpening = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (_sheetController.isAttached) {
+        await _sheetController.animateTo(
+          _sheetRest,
+          duration: _sheetMotion,
+          curve: Curves.easeInOut,
+        );
+      }
+      _sheetOpening = false;
+    });
+  }
+
+  /// Slides the drawer down and removes it. [notify] tells the shell, unless
+  /// the shell asked for the close itself.
+  Future<void> _hideDrawer({bool notify = true}) async {
+    if (_sheetClosing || !_showCheckinDrawer) return;
+    _sheetClosing = true;
+    if (_sheetController.isAttached && _sheetController.size > 0) {
+      await _sheetController.animateTo(
+        0,
+        duration: _sheetMotion,
+        curve: Curves.easeInOut,
+      );
+    }
+    _sheetClosing = false;
+    if (!mounted) return;
+    setState(() => _showCheckinDrawer = false);
+    if (notify) widget.onDrawerClosed?.call();
+  }
+
+  /// Dragged or flung all the way down: close.
+  void _onSheetSize() {
+    if (!_sheetOpening && _sheetController.size <= 0.001) _hideDrawer();
   }
 
   Position? _userPosition;
@@ -141,17 +175,10 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       vsync: this,
       duration: const Duration(seconds: 1),
     );
-    _drawerAnimController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-      value: widget.showCheckinDrawer ? 1.0 : 0.0,
-    );
-    _drawerExpandController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
+    _sheetController.addListener(_onSheetSize);
     _loadSites();
     _showCheckinDrawer = widget.showCheckinDrawer;
+    if (_showCheckinDrawer) _openDrawer();
 
     // Recompute pin colours once community check-in data finishes syncing.
     SyncService.instance.communityDataVersion.addListener(_onCommunityData);
@@ -247,8 +274,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _cameraSave?.cancel();
     _siteSearchController.dispose();
     _locationAnimController.dispose();
-    _drawerAnimController.dispose();
-    _drawerExpandController.dispose();
+    _sheetController.dispose();
     super.dispose();
   }
 
@@ -315,11 +341,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         setState(() => _showCheckinDrawer = true);
         _openDrawer();
       } else {
-        _hideDrawer().then((_) {
-          if (mounted) {
-            setState(() => _showCheckinDrawer = false);
-          }
-        });
+        _hideDrawer(notify: false);
       }
     }
     // Center map on new coordinates if provided
@@ -332,8 +354,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     // radius and visited-site settings, and the user's position, change
     // between opens.
     if (widget.showCheckinDrawer != oldWidget.showCheckinDrawer) {
-      setState(() => _showCheckinDrawer = widget.showCheckinDrawer);
-      if (_showCheckinDrawer) {
+      if (widget.showCheckinDrawer) {
         _siteFocused = false;
         _fetchLocationForCheckin();
       }
@@ -379,7 +400,9 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
     // No app bar: the tab already says Map.
     return Scaffold(
+      // The map runs under a floating toolbar. Its controls stay above it.
       body: SafeArea(
+        bottom: false,
         child: Stack(
           children: [
             // Map
@@ -400,6 +423,9 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     initialZoom: _getInitialZoom(),
                     onMapReady: _restoreCamera,
                     onPositionChanged: (camera, _) => _saveCamera(camera),
+                    onTap: (_, _) {
+                      if (_showCheckinDrawer) _closeDrawer();
+                    },
                     // North stays up: no two-finger rotate.
                     interactionOptions: const InteractionOptions(
                       flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
@@ -436,128 +462,131 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 );
               },
             ),
+            Positioned.fill(
+              child: SafeArea(
+                top: false,
+                child: Stack(
+                  children: [
+                    // Removed full-screen loading overlay; map renders while sites load.
 
-            // Removed full-screen loading overlay; map renders while sites load.
+                    // Site count badge below the chips. Compact puts it between the
+                    // dropdowns instead.
+                    if (!_isLoading && !compact)
+                      Positioned(top: 56, right: 8, child: _siteCount()),
 
-            // Site count badge below the chips. Compact puts it between the
-            // dropdowns instead.
-            if (!_isLoading && !compact)
-              Positioned(top: 56, right: 8, child: _siteCount()),
-
-            // Filters at top
-            Positioned(
-              top: 8,
-              left: 8,
-              right: 8,
-              child: _buildFilters(compact),
-            ),
-
-            // OpenStreetMap's vector tile policy requires a visible credit.
-            // It stays in the corner, like the legend.
-            Positioned(
-              bottom: 0,
-              right: 0,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surface.withValues(alpha: 0.8),
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(4),
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    '© OpenStreetMap contributors',
-                    style: theme.textTheme.labelSmall,
-                  ),
-                ),
-              ),
-            ),
-
-            if (_needsSignIn)
-              Positioned(
-                top: 60,
-                left: 8,
-                right: 8,
-                child: Material(
-                  elevation: 2,
-                  borderRadius: BorderRadius.circular(8),
-                  color: theme.colorScheme.errorContainer,
-                  child: ListTile(
-                    dense: true,
-                    title: const Text(signInAgainMessage),
-                    trailing: TextButton(
-                      onPressed: _openSignIn,
-                      child: const Text('Sign in'),
+                    // Filters at top
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      right: 8,
+                      child: _buildFilters(compact),
                     ),
-                  ),
+
+                    // OpenStreetMap's vector tile policy requires a visible credit.
+                    // It stays in the corner, like the legend.
+                    Positioned(
+                      bottom: 0,
+                      right: 0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surface.withValues(
+                            alpha: 0.8,
+                          ),
+                          borderRadius: const BorderRadius.only(
+                            topLeft: Radius.circular(4),
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Text(
+                            '© OpenStreetMap contributors',
+                            style: theme.textTheme.labelSmall,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    if (_needsSignIn)
+                      Positioned(
+                        top: 60,
+                        left: 8,
+                        right: 8,
+                        child: Material(
+                          elevation: 2,
+                          borderRadius: BorderRadius.circular(8),
+                          color: theme.colorScheme.errorContainer,
+                          child: ListTile(
+                            dense: true,
+                            title: const Text(signInAgainMessage),
+                            trailing: TextButton(
+                              onPressed: _openSignIn,
+                              child: const Text('Sign in'),
+                            ),
+                          ),
+                        ),
+                      ),
+
+                    // Legend at bottom
+                    Positioned(
+                      bottom: 16,
+                      left: 16,
+                      child: _buildLegend(theme),
+                    ),
+
+                    // Zoom and recenter, bottom edge level with the legend
+                    // The check-in drawer covers them while it is open.
+                    Positioned(
+                      bottom: 16,
+                      right: 16,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          FloatingActionButton.small(
+                            heroTag: 'zoom_in',
+                            onPressed: () {
+                              final currentZoom = _mapController.camera.zoom;
+                              _mapController.move(
+                                _mapController.camera.center,
+                                currentZoom + 1,
+                              );
+                            },
+                            child: const Icon(Icons.add),
+                          ),
+                          const SizedBox(height: 4),
+                          FloatingActionButton.small(
+                            heroTag: 'zoom_out',
+                            onPressed: () {
+                              final currentZoom = _mapController.camera.zoom;
+                              _mapController.move(
+                                _mapController.camera.center,
+                                currentZoom - 1,
+                              );
+                            },
+                            child: const Icon(Icons.remove),
+                          ),
+                          const SizedBox(height: 12),
+                          FloatingActionButton.small(
+                            heroTag: 'recenter',
+                            onPressed: _isLocating ? null : _centerOnUser,
+                            tooltip: 'Center on my location',
+                            child: _isLocating
+                                ? RotationTransition(
+                                    turns: _locationAnimController,
+                                    child: const Icon(Icons.my_location),
+                                  )
+                                : const Icon(Icons.my_location),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-
-            // Legend at bottom
-            Positioned(bottom: 16, left: 16, child: _buildLegend(theme)),
-
-            // Zoom and recenter, bottom edge level with the legend
-            // The check-in drawer covers them while it is open.
-            Positioned(
-              bottom: 16,
-              right: 16,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  FloatingActionButton.small(
-                    heroTag: 'zoom_in',
-                    onPressed: () {
-                      final currentZoom = _mapController.camera.zoom;
-                      _mapController.move(
-                        _mapController.camera.center,
-                        currentZoom + 1,
-                      );
-                    },
-                    child: const Icon(Icons.add),
-                  ),
-                  const SizedBox(height: 4),
-                  FloatingActionButton.small(
-                    heroTag: 'zoom_out',
-                    onPressed: () {
-                      final currentZoom = _mapController.camera.zoom;
-                      _mapController.move(
-                        _mapController.camera.center,
-                        currentZoom - 1,
-                      );
-                    },
-                    child: const Icon(Icons.remove),
-                  ),
-                  const SizedBox(height: 12),
-                  FloatingActionButton.small(
-                    heroTag: 'recenter',
-                    onPressed: _isLocating ? null : _centerOnUser,
-                    tooltip: 'Center on my location',
-                    child: _isLocating
-                        ? RotationTransition(
-                            turns: _locationAnimController,
-                            child: const Icon(Icons.my_location),
-                          )
-                        : const Icon(Icons.my_location),
-                  ),
-                ],
               ),
             ),
-
-            // Checkin drawer at bottom
+            // Checkin drawer at bottom, under a floating toolbar, which
+            // its list scrolls clear of. The map stays usable above it.
             if (_showCheckinDrawer)
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, 1),
-                    end: Offset.zero,
-                  ).animate(_drawerAnimController),
-                  child: _buildCheckinDrawer(theme),
-                ),
-              ),
+              Positioned.fill(child: _buildCheckinDrawer(theme)),
           ],
         ),
       ),
@@ -918,28 +947,14 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         localizations.bottomSheetLabel,
       ),
       modalBarrierColor: Theme.of(context).bottomSheetTheme.modalBarrierColor,
+      showDragHandle: true,
       builder: (context) => Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Text(
-                    site.name,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.pop(context),
-                  tooltip: 'Close',
-                ),
-              ],
-            ),
+            Text(site.name, style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 8),
             if (site.street?.trim() case final street? when street.isNotEmpty)
               Text(street),
@@ -1074,213 +1089,219 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   // Checkin Drawer Methods
   // ============================================================================
 
+  /// Snaps closed, to [_drawerHeight], or to half again, measured above
+  /// any floating toolbar.
   Widget _buildCheckinDrawer(ThemeData theme) {
-    return GestureDetector(
-      // Follow the finger: up grows the drawer to its tallest, down shrinks
-      // it to its resting height and then slides it out. The controllers
-      // clamp their values.
-      onVerticalDragUpdate: (details) {
-        final dy = details.primaryDelta ?? 0;
-        if (dy < 0 && _drawerAnimController.value < 1 ||
-            dy > 0 && _drawerExpandController.value == 0) {
-          _drawerAnimController.value -= dy / _drawerHeight;
-        } else {
-          _drawerExpandController.value -= dy / (_drawerHeight / 2);
-        }
-      },
-      onVerticalDragEnd: (details) {
-        final velocity = details.primaryVelocity ?? 0;
-        if (_drawerAnimController.value < 1) {
-          // Close if dragged down more than halfway or with velocity
-          if (_drawerAnimController.value < 0.5 || velocity > 500) {
-            _closeDrawer();
-          } else {
-            _openDrawer();
-          }
-          return;
-        }
-        final expand =
-            velocity < -500 ||
-            (velocity <= 500 && _drawerExpandController.value >= 0.5);
-        _drawerExpandController.animateTo(
-          expand ? 1 : 0,
-          curve: Curves.easeInOut,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final inset = MediaQuery.paddingOf(context).bottom;
+        double fraction(double height) =>
+            ((height + inset) / constraints.maxHeight).clamp(0.05, 1.0);
+        _sheetRest = fraction(_drawerHeight);
+        final tallest = fraction(_drawerHeight * 1.5);
+        return DraggableScrollableSheet(
+          controller: _sheetController,
+          initialChildSize: 0,
+          minChildSize: 0,
+          maxChildSize: tallest,
+          snap: true,
+          snapSizes: [if (_sheetRest < tallest) _sheetRest],
+          snapAnimationDuration: _sheetMotion,
+          builder: (context, scrollController) =>
+              _buildDrawerBody(theme, scrollController),
         );
       },
-      child: AnimatedBuilder(
-        animation: _drawerExpandController,
-        builder: (context, child) => SizedBox(
-          height: _drawerHeight * (1 + _drawerExpandController.value / 2),
-          child: child,
-        ),
-        child: _buildDrawerBody(theme),
-      ),
     );
   }
 
-  Widget _buildDrawerBody(ThemeData theme) {
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.2),
-            blurRadius: 10,
-            offset: const Offset(0, -2),
-          ),
-        ],
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+  /// The header stays pinned while the list scrolls under it. Dragging
+  /// either moves the sheet until it reaches a snap size.
+  Widget _buildDrawerBody(ThemeData theme, ScrollController scrollController) {
+    final inset = MediaQuery.paddingOf(context).bottom;
+    return Material(
+      color: theme.colorScheme.surface,
+      elevation: 8,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Handle
-          Container(
-            margin: const EdgeInsets.only(top: 8),
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-
-          // Header
-          Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Row(
-              children: [
-                Icon(Icons.near_me, color: theme.colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  _searchAll ? 'All Superchargers' : 'Nearby Superchargers',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const Spacer(),
-                if (_userPosition != null)
-                  Text(
-                    '${_nearbySites.length} found',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: _closeDrawer,
-                  tooltip: 'Close',
-                ),
-              ],
-            ),
-          ),
-
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
-              children: [
-                if (!_searchAll)
-                  TextButton(
-                    onPressed: _openFullSearch,
-                    child: const Text('Search all locations'),
-                  ),
-                if (_searchAll && _userPosition != null)
-                  TextButton(
-                    onPressed: _showClosest,
-                    child: const Text('Show closest'),
-                  ),
-              ],
-            ),
-          ),
-
-          if (_searchAll)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: TextField(
-                controller: _siteSearchController,
-                decoration: const InputDecoration(
-                  hintText: 'Search superchargers',
-                  prefixIcon: Icon(Icons.search),
-                  isDense: true,
-                  border: OutlineInputBorder(),
-                ),
-                onChanged: (value) {
-                  setState(() => _siteQuery = value);
-                  _applySiteQuery();
-                },
-              ),
-            ),
-
-          // Location error
-          if (_locationError != null)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(8),
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.errorContainer,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
+      clipBehavior: Clip.antiAlias,
+      child: CustomScrollView(
+        controller: scrollController,
+        slivers: [
+          PinnedHeaderSliver(
+            child: ColoredBox(
+              color: theme.colorScheme.surface,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.error_outline, color: theme.colorScheme.error),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _locationError!,
-                      style: TextStyle(color: theme.colorScheme.error),
+                  // Handle
+                  Container(
+                    margin: const EdgeInsets.only(top: 8),
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.onSurfaceVariant.withValues(
+                        alpha: 0.4,
+                      ),
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  TextButton(
-                    onPressed: () async {
-                      if (kIsWeb) {
-                        await LocationService.instance
-                            .requestForegroundAccess();
-                      } else {
-                        LocationService.instance.clearCache();
-                      }
-                      if (mounted) _fetchLocationForCheckin();
-                    },
-                    child: const Text('Retry'),
-                  ),
-                ],
-              ),
-            ),
 
-          // Site list
-          Expanded(
-            child: _isLoadingLocation || _isLoadingSites
-                ? const Center(child: CircularProgressIndicator())
-                : _nearbySites.isEmpty
-                ? Center(
-                    // Scrolls when a short screen, such as the Tesla split
-                    // browser, leaves the drawer too little height.
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(32),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                  // Header
+                  Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Row(
+                      children: [
+                        Icon(Icons.near_me, color: theme.colorScheme.primary),
+                        const SizedBox(width: 8),
+                        Text(
+                          _searchAll
+                              ? 'All Superchargers'
+                              : 'Nearby Superchargers',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const Spacer(),
+                        if (_userPosition != null)
+                          Text(
+                            '${_nearbySites.length} found',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                      ],
+                    ),
+                  ),
+
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Row(
+                      children: [
+                        if (!_searchAll)
+                          TextButton(
+                            onPressed: _openFullSearch,
+                            child: const Text('Search all locations'),
+                          ),
+                        if (_searchAll && _userPosition != null)
+                          TextButton(
+                            onPressed: _showClosest,
+                            child: const Text('Show closest'),
+                          ),
+                      ],
+                    ),
+                  ),
+
+                  if (_searchAll)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: TextField(
+                        controller: _siteSearchController,
+                        decoration: const InputDecoration(
+                          hintText: 'Search superchargers',
+                          prefixIcon: Icon(Icons.search),
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
+                        onChanged: (value) {
+                          setState(() => _siteQuery = value);
+                          _applySiteQuery();
+                        },
+                      ),
+                    ),
+
+                  // Location error
+                  if (_locationError != null)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(8),
+                      margin: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
                         children: [
                           Icon(
-                            Icons.location_off,
-                            size: 48,
-                            color: theme.disabledColor,
+                            Icons.error_outline,
+                            color: theme.colorScheme.error,
                           ),
-                          const SizedBox(height: 16),
-                          Text(
-                            _emptyCheckinMessage(),
-                            style: theme.textTheme.bodyLarge,
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _locationError!,
+                              style: TextStyle(color: theme.colorScheme.error),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () async {
+                              if (kIsWeb) {
+                                await LocationService.instance
+                                    .requestForegroundAccess();
+                              } else {
+                                LocationService.instance.clearCache();
+                              }
+                              if (mounted) _fetchLocationForCheckin();
+                            },
+                            child: const Text('Retry'),
                           ),
                         ],
                       ),
                     ),
-                  )
-                : ListView.builder(
-                    itemCount: _nearbySites.length,
-                    itemBuilder: (context, index) => _buildCheckinListTile(
-                      _nearbySites[index],
-                      theme,
-                      _drawerSettings!,
-                    ),
-                  ),
+
+                  const SizedBox(height: 8),
+                ],
+              ),
+            ),
           ),
+
+          // Site list
+          if (_isLoadingLocation || _isLoadingSites)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(
+                padding: EdgeInsets.only(bottom: inset),
+                child: const Center(child: CircularProgressIndicator()),
+              ),
+            )
+          else if (_nearbySites.isEmpty)
+            // Scrolls when a short screen, such as the Tesla split browser,
+            // leaves the drawer too little height.
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Padding(
+                  padding:
+                      const EdgeInsets.all(32) + EdgeInsets.only(bottom: inset),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.location_off,
+                        size: 48,
+                        color: theme.disabledColor,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        _emptyCheckinMessage(),
+                        style: theme.textTheme.bodyLarge,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          else
+            // The last site scrolls clear of a floating toolbar.
+            SliverPadding(
+              padding: EdgeInsets.only(bottom: inset + 8),
+              sliver: SliverList.builder(
+                itemCount: _nearbySites.length,
+                itemBuilder: (context, index) => _buildCheckinListTile(
+                  _nearbySites[index],
+                  theme,
+                  _drawerSettings!,
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -1294,14 +1315,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _closeDrawer();
   }
 
-  void _closeDrawer() {
-    _hideDrawer().then((_) {
-      if (mounted) {
-        setState(() => _showCheckinDrawer = false);
-        widget.onDrawerClosed?.call();
-      }
-    });
-  }
+  void _closeDrawer() => _hideDrawer();
 
   Widget _buildCheckinListTile(
     SiteWithDistance siteWithDist,
@@ -1460,6 +1474,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       await _autoZoomMapToCheckin();
     } catch (e) {
       debugPrint('Failed to get location: $e');
+      if (!mounted) return;
       setState(() {
         _isLoadingLocation = false;
         _locationError = 'Location error: ${e.toString().split('\n').first}';

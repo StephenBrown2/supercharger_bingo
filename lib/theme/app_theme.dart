@@ -134,11 +134,32 @@ ThemeData buildAppTheme({
   );
 }
 
-/// Holds the saved appearance and tells the root app to rebuild.
+String navigationStyleLabel(NavigationStyle style) {
+  return switch (style) {
+    NavigationStyle.bar => 'Navigation bar',
+    NavigationStyle.floating => 'Floating toolbar',
+  };
+}
+
+String navigationStyleDetail(NavigationStyle style) {
+  return switch (style) {
+    NavigationStyle.bar => 'Standard Material bar across the bottom',
+    NavigationStyle.floating => 'Floating tabs with a separate Check-in button',
+  };
+}
+
+/// Holds the saved appearance and navigation style and tells the root app
+/// to rebuild.
 class AppearanceController extends ChangeNotifier {
-  AppearanceController(this.appearance);
+  AppearanceController(
+    this.appearance, {
+    this.navigationStyle = NavigationStyle.bar,
+    this.checkinButtonLeft = false,
+  });
 
   AppAppearance appearance;
+  NavigationStyle navigationStyle;
+  bool checkinButtonLeft;
 
   Future<void> update(AppAppearance value) async {
     if (value == appearance) return;
@@ -146,6 +167,21 @@ class AppearanceController extends ChangeNotifier {
     notifyListeners();
     await DatabaseService.db.updateUserSettings(
       UserSettingsTableCompanion(appAppearance: Value(value)),
+    );
+  }
+
+  Future<void> updateNavigation({
+    NavigationStyle? style,
+    bool? checkinButtonLeft,
+  }) async {
+    navigationStyle = style ?? navigationStyle;
+    this.checkinButtonLeft = checkinButtonLeft ?? this.checkinButtonLeft;
+    notifyListeners();
+    await DatabaseService.db.updateUserSettings(
+      UserSettingsTableCompanion(
+        navigationStyle: Value(navigationStyle),
+        checkinButtonLeft: Value(this.checkinButtonLeft),
+      ),
     );
   }
 }
