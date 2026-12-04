@@ -55,21 +55,36 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   List<Site> _sites = [];
   // First state of the Operational sites on screen.
   Map<int, FirstState> _firstStates = {};
+  // Markers per First state. A new list makes the cluster layer recluster
+  // every site, so rebuild them only when the sites change.
+  final Map<FirstState?, List<Marker>> _markerCache = {};
   bool _isLoading = true;
   bool _clusterMarkers = true;
   bool _isLocating = false;
   bool _receivedLiveFix = false;
   late AnimationController _locationAnimController;
   late AnimationController _drawerAnimController;
-  late Animation<double> _drawerAnimation;
+  // 0 at the drawer's resting height, 1 dragged up to its tallest.
+  late AnimationController _drawerExpandController;
   Stream<LocationMarkerPosition?>? _locationMarkerStream;
   Stream<LocationMarkerHeading?>? _headingStream;
 
   // Checkin drawer state
   bool _showCheckinDrawer = false;
 
-  /// Height the check-in drawer usually covers at the bottom of the map.
-  static const double _drawerClearance = 240;
+  /// Resting height of the check-in drawer at the bottom of the map. Fixed:
+  /// the slide moves by a fraction of it, so a height that changed as the
+  /// list loaded made the drawer jump. Dragging it up adds up to half again.
+  double get _drawerHeight => MediaQuery.sizeOf(context).height * 0.4;
+
+  // Open and close eased; a drag in between follows the finger.
+  void _openDrawer() =>
+      _drawerAnimController.animateTo(1, curve: Curves.easeInOut);
+  Future<void> _hideDrawer() async {
+    await _drawerAnimController.animateBack(0, curve: Curves.easeInOut);
+    _drawerExpandController.value = 0;
+  }
+
   Position? _userPosition;
   List<SiteWithDistance> _nearbySites = [];
   Map<int, DateTime> _lastVisits = {};
@@ -78,6 +93,8 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   // 'unvisited superchargers within 50 mi', for the empty-list message.
   String? _emptyNearbyLabel;
   bool _isLoadingLocation = false;
+  // Units for the drawer rows, set with _nearbySites.
+  UserSettingsTableData? _drawerSettings;
   bool _isLoadingSites = false;
   String? _locationError;
   bool _searchAll = false;
@@ -129,9 +146,9 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       duration: const Duration(milliseconds: 300),
       value: widget.showCheckinDrawer ? 1.0 : 0.0,
     );
-    _drawerAnimation = CurvedAnimation(
-      parent: _drawerAnimController,
-      curve: Curves.easeInOut,
+    _drawerExpandController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 300),
     );
     _loadSites();
     _showCheckinDrawer = widget.showCheckinDrawer;
@@ -231,6 +248,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _siteSearchController.dispose();
     _locationAnimController.dispose();
     _drawerAnimController.dispose();
+    _drawerExpandController.dispose();
     super.dispose();
   }
 
@@ -278,6 +296,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       setState(() {
         _sites = sites;
         _firstStates = states;
+        _markerCache.clear();
         _isLoading = false;
       });
     } catch (e) {
@@ -294,9 +313,9 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (widget.showCheckinDrawer != oldWidget.showCheckinDrawer) {
       if (widget.showCheckinDrawer) {
         setState(() => _showCheckinDrawer = true);
-        _drawerAnimController.forward();
+        _openDrawer();
       } else {
-        _drawerAnimController.reverse().then((_) {
+        _hideDrawer().then((_) {
           if (mounted) {
             setState(() => _showCheckinDrawer = false);
           }
@@ -399,27 +418,6 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                           positionStream: _locationMarkerStream,
                           headingStream: _headingStream,
                         ),
-                        // Nearby sites markers when drawer is open
-                        if (_showCheckinDrawer && _userPosition != null)
-                          MarkerLayer(
-                            markers: [
-                              // Nearest 3 sites
-                              ..._nearbySites.take(3).map((siteWithDist) {
-                                final site = siteWithDist.site;
-                                return Marker(
-                                  point: LatLng(site.latitude, site.longitude),
-                                  width: 24,
-                                  height: 24,
-                                  child: _MapMarker(
-                                    site: site,
-                                    firstState:
-                                        _firstStates[site.siteId] ??
-                                        _nearbyFirstStates[site.siteId],
-                                  ),
-                                );
-                              }),
-                            ],
-                          ),
                         // Draw in reverse legend order so higher priorities stay on top.
                         if (!_isLoading)
                           _siteLayer(
@@ -500,8 +498,9 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             Positioned(bottom: 16, left: 16, child: _buildLegend(theme)),
 
             // Zoom and recenter, bottom edge level with the legend
+            // The check-in drawer covers them while it is open.
             Positioned(
-              bottom: _showCheckinDrawer ? _drawerClearance : 16,
+              bottom: 16,
               right: 16,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -555,7 +554,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   position: Tween<Offset>(
                     begin: const Offset(0, 1),
                     end: Offset.zero,
-                  ).animate(_drawerAnimation),
+                  ).animate(_drawerAnimController),
                   child: _buildCheckinDrawer(theme),
                 ),
               ),
@@ -853,7 +852,10 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
   }
 
-  List<Marker> _buildMarkers(FirstState? firstState) {
+  List<Marker> _buildMarkers(FirstState? firstState) =>
+      _markerCache.putIfAbsent(firstState, () => _newMarkers(firstState));
+
+  List<Marker> _newMarkers(FirstState? firstState) {
     return _sites
         .where((site) {
           final state = site.visited ? null : _firstStates[site.siteId];
@@ -1064,206 +1066,212 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   Widget _buildCheckinDrawer(ThemeData theme) {
     return GestureDetector(
+      // Follow the finger: up grows the drawer to its tallest, down shrinks
+      // it to its resting height and then slides it out. The controllers
+      // clamp their values.
       onVerticalDragUpdate: (details) {
-        // Update animation based on drag
-        if (details.primaryDelta != null && details.primaryDelta! > 0) {
-          _drawerAnimController.value =
-              (_drawerAnimController.value - details.primaryDelta! / 300).clamp(
-                0.0,
-                1.0,
-              );
+        final dy = details.primaryDelta ?? 0;
+        if (dy < 0 && _drawerAnimController.value < 1 ||
+            dy > 0 && _drawerExpandController.value == 0) {
+          _drawerAnimController.value -= dy / _drawerHeight;
+        } else {
+          _drawerExpandController.value -= dy / (_drawerHeight / 2);
         }
       },
       onVerticalDragEnd: (details) {
-        // Close if dragged down more than halfway or with velocity
-        if (_drawerAnimController.value < 0.5 ||
-            (details.primaryVelocity ?? 0) > 500) {
-          _closeDrawer();
-        } else {
-          _drawerAnimController.forward();
+        final velocity = details.primaryVelocity ?? 0;
+        if (_drawerAnimController.value < 1) {
+          // Close if dragged down more than halfway or with velocity
+          if (_drawerAnimController.value < 0.5 || velocity > 500) {
+            _closeDrawer();
+          } else {
+            _openDrawer();
+          }
+          return;
         }
+        final expand =
+            velocity < -500 ||
+            (velocity <= 500 && _drawerExpandController.value >= 0.5);
+        _drawerExpandController.animateTo(
+          expand ? 1 : 0,
+          curve: Curves.easeInOut,
+        );
       },
-      child: Container(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.6,
+      child: AnimatedBuilder(
+        animation: _drawerExpandController,
+        builder: (context, child) => SizedBox(
+          height: _drawerHeight * (1 + _drawerExpandController.value / 2),
+          child: child,
         ),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.2),
-              blurRadius: 10,
-              offset: const Offset(0, -2),
-            ),
-          ],
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Handle
-            Container(
-              margin: const EdgeInsets.only(top: 8),
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.onSurfaceVariant.withValues(
-                  alpha: 0.4,
-                ),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
+        child: _buildDrawerBody(theme),
+      ),
+    );
+  }
 
-            // Header
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Row(
-                children: [
-                  Icon(Icons.near_me, color: theme.colorScheme.primary),
-                  const SizedBox(width: 8),
+  Widget _buildDrawerBody(ThemeData theme) {
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 10,
+            offset: const Offset(0, -2),
+          ),
+        ],
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Handle
+          Container(
+            margin: const EdgeInsets.only(top: 8),
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+
+          // Header
+          Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Row(
+              children: [
+                Icon(Icons.near_me, color: theme.colorScheme.primary),
+                const SizedBox(width: 8),
+                Text(
+                  _searchAll ? 'All Superchargers' : 'Nearby Superchargers',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const Spacer(),
+                if (_userPosition != null)
                   Text(
-                    _searchAll ? 'All Superchargers' : 'Nearby Superchargers',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                    '${_nearbySites.length} found',
+                    style: theme.textTheme.bodySmall,
                   ),
-                  const Spacer(),
-                  if (_userPosition != null)
-                    Text(
-                      '${_nearbySites.length} found',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: _closeDrawer,
-                    tooltip: 'Close',
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: _closeDrawer,
+                  tooltip: 'Close',
+                ),
+              ],
+            ),
+          ),
+
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              children: [
+                if (!_searchAll)
+                  TextButton(
+                    onPressed: _openFullSearch,
+                    child: const Text('Search all locations'),
                   ),
-                ],
+                if (_searchAll && _userPosition != null)
+                  TextButton(
+                    onPressed: _showClosest,
+                    child: const Text('Show closest'),
+                  ),
+              ],
+            ),
+          ),
+
+          if (_searchAll)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: TextField(
+                controller: _siteSearchController,
+                decoration: const InputDecoration(
+                  hintText: 'Search superchargers',
+                  prefixIcon: Icon(Icons.search),
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (value) {
+                  setState(() => _siteQuery = value);
+                  _applySiteQuery();
+                },
               ),
             ),
 
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+          // Location error
+          if (_locationError != null)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(8),
+              margin: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.errorContainer,
+                borderRadius: BorderRadius.circular(8),
+              ),
               child: Row(
                 children: [
-                  if (!_searchAll)
-                    TextButton(
-                      onPressed: _openFullSearch,
-                      child: const Text('Search all locations'),
+                  Icon(Icons.error_outline, color: theme.colorScheme.error),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _locationError!,
+                      style: TextStyle(color: theme.colorScheme.error),
                     ),
-                  if (_searchAll && _userPosition != null)
-                    TextButton(
-                      onPressed: _showClosest,
-                      child: const Text('Show closest'),
-                    ),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      if (kIsWeb) {
+                        await LocationService.instance
+                            .requestForegroundAccess();
+                      } else {
+                        LocationService.instance.clearCache();
+                      }
+                      if (mounted) _fetchLocationForCheckin();
+                    },
+                    child: const Text('Retry'),
+                  ),
                 ],
               ),
             ),
 
-            if (_searchAll)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: TextField(
-                  controller: _siteSearchController,
-                  decoration: const InputDecoration(
-                    hintText: 'Search superchargers',
-                    prefixIcon: Icon(Icons.search),
-                    isDense: true,
-                    border: OutlineInputBorder(),
+          // Site list
+          Expanded(
+            child: _isLoadingLocation || _isLoadingSites
+                ? const Center(child: CircularProgressIndicator())
+                : _nearbySites.isEmpty
+                ? Center(
+                    // Scrolls when a short screen, such as the Tesla split
+                    // browser, leaves the drawer too little height.
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(32),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.location_off,
+                            size: 48,
+                            color: theme.disabledColor,
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            _emptyCheckinMessage(),
+                            style: theme.textTheme.bodyLarge,
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    itemCount: _nearbySites.length,
+                    itemBuilder: (context, index) => _buildCheckinListTile(
+                      _nearbySites[index],
+                      theme,
+                      _drawerSettings!,
+                    ),
                   ),
-                  onChanged: (value) {
-                    setState(() => _siteQuery = value);
-                    _applySiteQuery();
-                  },
-                ),
-              ),
-
-            // Location error
-            if (_locationError != null)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(8),
-                margin: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.errorContainer,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.error_outline, color: theme.colorScheme.error),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _locationError!,
-                        style: TextStyle(color: theme.colorScheme.error),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () async {
-                        if (kIsWeb) {
-                          await LocationService.instance
-                              .requestForegroundAccess();
-                        } else {
-                          LocationService.instance.clearCache();
-                        }
-                        if (mounted) _fetchLocationForCheckin();
-                      },
-                      child: const Text('Retry'),
-                    ),
-                  ],
-                ),
-              ),
-
-            // Site list
-            Flexible(
-              child: _isLoadingLocation || _isLoadingSites
-                  ? const Center(child: CircularProgressIndicator())
-                  : _nearbySites.isEmpty
-                  ? Center(
-                      // Scrolls when a short screen, such as the Tesla split
-                      // browser, leaves the drawer too little height.
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(32),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.location_off,
-                              size: 48,
-                              color: theme.disabledColor,
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              _emptyCheckinMessage(),
-                              style: theme.textTheme.bodyLarge,
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
-                  : ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: _nearbySites.length,
-                      itemBuilder: (context, index) {
-                        final siteWithDist = _nearbySites[index];
-                        return FutureBuilder<UserSettingsTableData>(
-                          future: DatabaseService.db.getUserSettings(),
-                          builder: (context, snapshot) {
-                            if (!snapshot.hasData) {
-                              return const SizedBox.shrink();
-                            }
-                            return _buildCheckinListTile(
-                              siteWithDist,
-                              theme,
-                              snapshot.data!,
-                            );
-                          },
-                        );
-                      },
-                    ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -1277,7 +1285,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   void _closeDrawer() {
-    _drawerAnimController.reverse().then((_) {
+    _hideDrawer().then((_) {
       if (mounted) {
         setState(() => _showCheckinDrawer = false);
         widget.onDrawerClosed?.call();
@@ -1512,8 +1520,10 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final ids = visible.map((site) => site.siteId).toList();
     final lastVisits = await DatabaseService.db.getLastVisitDates(ids);
     final states = await firstStates(visible, DateTime.now());
+    final settings = await DatabaseService.db.getUserSettings();
     if (!mounted || generation != _searchGeneration) return;
     setState(() {
+      _drawerSettings = settings;
       _searchAll = true;
       _nearbySites = _withDistance(visible);
       _lastVisits = lastVisits;
@@ -1553,6 +1563,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           ? '${displayFromKm(settings.checkinRadiusKm, UnitSystem.imperial).round()} mi'
           : '${settings.checkinRadiusKm.round()} km';
       setState(() {
+        _drawerSettings = settings;
         _emptyNearbyLabel = settings.includeVisitedNearby
             ? 'superchargers within $radius'
             : 'unvisited superchargers within $radius';
@@ -1570,7 +1581,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   Future<void> _autoZoomMapToCheckin() async {
-    if (_userPosition == null || _siteFocused) return;
+    if (!mounted || _userPosition == null || _siteFocused) return;
 
     final userLatLng = LatLng(
       _userPosition!.latitude,
@@ -1633,9 +1644,9 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       CameraFit.bounds(
         bounds: bounds,
         // Clear the filter chips and site count above, the zoom buttons at
-        // the sides and the check-in drawer or legend below (about the same
-        // height), so no pin hugs an edge or hides under a control.
-        padding: const EdgeInsets.fromLTRB(56, 120, 72, _drawerClearance + 40),
+        // the side and the check-in drawer below, so no pin hugs an edge or
+        // hides under a control.
+        padding: EdgeInsets.fromLTRB(56, 120, 72, _drawerHeight + 40),
         maxZoom: 16,
       ),
     );
