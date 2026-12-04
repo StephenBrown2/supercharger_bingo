@@ -25,3 +25,23 @@ enum MapSiteType {
               site.stallsUrban <= 0),
   };
 }
+
+/// The site's charger types, such as "V3" or "V2/V3". Null when unknown.
+String? siteTypeLabel(Site site) {
+  final label = [
+    for (final type in [
+      MapSiteType.v2,
+      MapSiteType.v3,
+      MapSiteType.v4,
+      MapSiteType.urban,
+    ])
+      if (type.matches(site)) type.label,
+  ].join('/');
+  return label.isEmpty ? null : label;
+}
+
+/// [text] prefixed with the site's type and a dot, such as "V3 · Main St".
+String withSiteType(Site site, String text) {
+  final type = siteTypeLabel(site);
+  return type == null ? text : '$type · $text';
+}

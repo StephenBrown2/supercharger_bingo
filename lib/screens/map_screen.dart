@@ -823,12 +823,18 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           children: [
             Text(site.name, style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 8),
+            if (site.street?.trim() case final street? when street.isNotEmpty)
+              Text(street),
             Text(
-              '${site.city ?? "Unknown"}, ${site.state ?? ""}, ${site.country}',
+              '${site.city ?? "Unknown"}, '
+              '${[site.state, site.zip].where((s) => s?.trim().isNotEmpty ?? false).join(' ')}, '
+              '${site.country}',
             ),
             const SizedBox(height: 4),
-            Text('Status: ${site.status.name}'),
+            if (siteTypeLabel(site) case final type?) Text('Type: $type'),
+            Text('Status: ${statusLabel(site.status)}'),
             Text('Stalls: ${site.stallCount ?? "Unknown"}'),
+            Text('Non-Tesla EVs: ${site.otherEvs ? "Yes" : "No"}'),
             // supercharging.life uses supercharge.info's site ids.
             TextButton.icon(
               style: TextButton.styleFrom(padding: EdgeInsets.zero),

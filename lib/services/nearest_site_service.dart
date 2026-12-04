@@ -10,6 +10,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../database/database.dart';
+import '../screens/map_site_type.dart';
 import 'database_service.dart';
 import 'location_service.dart';
 import 'notification_service.dart';
@@ -284,9 +285,11 @@ class _LiveUpdate {
       // Android 17 shows the distance large on the right, with this line
       // under the name, such as "1.2 mi NE".
       'metric': '$distance$direction',
-      'metricLabel':
-          '${_street(site) ?? (show ? directionPhrase(compassPoint(nearest.bearing)) : 'Distance')}'
-          '$construction',
+      'metricLabel': withSiteType(
+        site,
+        '${_street(site) ?? (show ? directionPhrase(compassPoint(nearest.bearing)) : 'Distance')}'
+        '$construction',
+      ),
       'siteId': site.siteId,
       'checkIn': nearest.km < checkInFromNotificationKm,
       'latitude': site.latitude,

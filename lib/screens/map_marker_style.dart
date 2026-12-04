@@ -167,3 +167,7 @@ class PinDot extends StatelessWidget {
     );
   }
 }
+
+/// [status] as the legend names it, such as "Open" or "Closed (temporary)".
+String statusLabel(SiteStatus status) =>
+    _baseStyle(status, FirstState.passed).label;
