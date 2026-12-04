@@ -132,12 +132,10 @@ void main() {
       });
       await tester.pump();
       // Marker priority covers every kind of Site, so show them all.
-      final all = find.descendant(
-        of: find.byType(FilterChip),
-        matching: find.text('All'),
-      );
-      await tester.ensureVisible(all);
-      await tester.tap(all);
+      // The 800-wide test screen gets the compact filter dropdown.
+      await tester.tap(find.text('Tesla EV (Open)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All').last);
       await tester.runAsync(() async {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       });
@@ -255,12 +253,11 @@ void main() {
       }
 
       Future<void> selectStatus(String label) async {
-        final chip = find.descendant(
-          of: find.byType(FilterChip),
-          matching: find.text(label),
-        );
-        await tester.ensureVisible(chip);
-        await tester.tap(chip);
+        // The 800-wide test screen gets the compact filter dropdown.
+        await tester.tap(find.byTooltip('Sites to show'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label).last);
+        await tester.pumpAndSettle();
         await finishLoad();
       }
 
@@ -279,7 +276,7 @@ void main() {
       }
 
       await selectStatus('All');
-      await tester.tap(find.text('All types'));
+      await tester.tap(find.byTooltip('Charger type'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Not specified'), findsNothing);

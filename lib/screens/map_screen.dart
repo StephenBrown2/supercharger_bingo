@@ -356,6 +356,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final compact = MediaQuery.sizeOf(context).width < _chipRowMinWidth;
 
     // No app bar: the tab already says Map.
     return Scaffold(
@@ -440,51 +441,33 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
             // Removed full-screen loading overlay; map renders while sites load.
 
-            // Site count badge
-            if (!_isLoading)
-              Positioned(
-                top: 56,
-                right: 8,
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    child: ValueListenableBuilder<bool>(
-                      valueListenable: SyncService.instance.sitesLoading,
-                      builder: (context, loading, child) => Text(
-                        loading && _sites.isEmpty
-                            ? 'Loading sites...'
-                            : '${_sites.length} sites',
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            // Site count badge below the chips. Compact puts it between the
+            // dropdowns instead.
+            if (!_isLoading && !compact)
+              Positioned(top: 56, right: 8, child: _siteCount()),
 
-            // Filter chips at top
+            // Filters at top
             Positioned(
               top: 8,
               left: 8,
               right: 8,
-              child: _buildFilterChips(theme),
+              child: _buildFilters(compact),
             ),
 
             // OpenStreetMap's vector tile policy requires a visible credit.
+            // It stays in the corner, like the legend.
             Positioned(
-              top: 60,
-              left: 8,
+              bottom: 0,
+              right: 0,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: theme.colorScheme.surface.withValues(alpha: 0.8),
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(4),
+                  ),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Text(
                     '© OpenStreetMap contributors',
                     style: theme.textTheme.labelSmall,
@@ -495,7 +478,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
             if (_needsSignIn)
               Positioned(
-                top: 52,
+                top: 60,
                 left: 8,
                 right: 8,
                 child: Material(
@@ -582,60 +565,178 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildFilterChips(ThemeData theme) {
-    return Row(
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _filterChip('Tesla EV (Open)', MapFilter.openUnvisited),
-                const SizedBox(width: 8),
-                _filterChip('Non-Tesla EV (Open)', MapFilter.unvisitedNacs),
-                const SizedBox(width: 8),
-                _filterChip(
-                  'Open + Construction',
-                  MapFilter.openUnvisitedConstruction,
+  static const _filters = [
+    ('Tesla EV (Open)', MapFilter.openUnvisited),
+    ('Non-Tesla EV (Open)', MapFilter.unvisitedNacs),
+    ('Open + Construction', MapFilter.openUnvisitedConstruction),
+    ('Visited', MapFilter.visited),
+    ('All', MapFilter.all),
+  ];
+
+  // ponytail: a fixed breakpoint, about the chips' and type dropdown's width
+  // at default text size. Measure the chips if larger text needs it.
+  static const _chipRowMinWidth = 900.0;
+
+  /// One row with every control at the chips' height. Compact swaps the chips
+  /// for a dropdown and fits the site count between the two dropdowns.
+  Widget _buildFilters(bool compact) => LayoutBuilder(
+    builder: (context, constraints) =>
+        _filterRow(compact, constraints.maxWidth),
+  );
+
+  Widget _filterRow(bool compact, double width) {
+    // Caps a compact dropdown so both fit beside the count; a longer label
+    // ends in an ellipsis.
+    Widget capped(Widget dropdown) => ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: width * 0.45),
+      child: IntrinsicWidth(child: dropdown),
+    );
+    final typeDropdown = _filterDropdown<MapSiteType>(
+      tooltip: 'Charger type',
+      value: _currentType,
+      items: {for (final type in MapSiteType.values) type: type.label},
+      onChanged: (type) {
+        setState(() => _currentType = type);
+        _loadSites();
+      },
+      expand: compact,
+    );
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: compact
+            ? [
+                capped(
+                  _filterDropdown<MapFilter>(
+                    tooltip: 'Sites to show',
+                    value: _currentFilter,
+                    items: {
+                      for (final (label, filter) in _filters) filter: label,
+                    },
+                    onChanged: (filter) {
+                      setState(() => _currentFilter = filter);
+                      _loadSites();
+                    },
+                    expand: true,
+                  ),
+                ),
+                // The count takes the space between and shrinks to fit it.
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!_isLoading) Flexible(child: _siteCount()),
+                      ],
+                    ),
+                  ),
+                ),
+                capped(typeDropdown),
+              ]
+            : [
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final (i, (label, filter))
+                            in _filters.indexed) ...[
+                          if (i > 0) const SizedBox(width: 8),
+                          _filterChip(label, filter),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 8),
-                _filterChip('Visited', MapFilter.visited),
-                const SizedBox(width: 8),
-                _filterChip('All', MapFilter.all),
+                typeDropdown,
               ],
+      ),
+    );
+  }
+
+  Widget _filterDropdown<T>({
+    required String tooltip,
+    required T value,
+    required Map<T, String> items,
+    required void Function(T) onChanged,
+    bool expand = false,
+  }) {
+    // Drawn like an unselected filter chip: its fill, outline, corners, text
+    // and height (a dense 24 dp button plus 6 dp padding and the outline).
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Material(
+      color: theme.chipTheme.backgroundColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: theme.chipTheme.side ?? BorderSide(color: scheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+        child: Tooltip(
+          message: tooltip,
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<T>(
+              isDense: true,
+              isExpanded: expand,
+              iconSize: 18,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+              value: value,
+              items: [
+                for (final MapEntry(:key, value: label) in items.entries)
+                  DropdownMenuItem(
+                    value: key,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (selected) {
+                if (selected == null || selected == value) return;
+                onChanged(selected);
+              },
             ),
           ),
         ),
-        const SizedBox(width: 8),
-        Card(
-          margin: EdgeInsets.zero,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Tooltip(
-              message: 'Charger type',
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<MapSiteType>(
-                  value: _currentType,
-                  items: [
-                    for (final type in MapSiteType.values)
-                      DropdownMenuItem(value: type, child: Text(type.label)),
-                  ],
-                  onChanged: (type) {
-                    if (type == null || type == _currentType) return;
-                    setState(() => _currentType = type);
-                    _loadSites();
-                  },
-                ),
+      ),
+    );
+  }
+
+  Widget _siteCount() {
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Center(
+          widthFactor: 1,
+          child: ValueListenableBuilder<bool>(
+            valueListenable: SyncService.instance.sitesLoading,
+            builder: (context, loading, child) => FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                loading && _sites.isEmpty
+                    ? 'Loading sites...'
+                    : '${_sites.length} sites',
+                softWrap: false,
               ),
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 
   Widget _filterChip(String label, MapFilter filter) {
     return FilterChip(
+      // Its visible height, so the dropdowns beside it match.
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       label: Text(label),
       selected: _currentFilter == filter,
       onSelected: (selected) {
