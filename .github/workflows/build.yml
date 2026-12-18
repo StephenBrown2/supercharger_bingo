@@ -138,7 +138,9 @@ jobs:
       - name: Serve the web release, boot an iPhone simulator and start safaridriver
         run: |
           nohup npx --yes wrangler@4.166.0 dev --port 8787 > wrangler.log 2>&1 &
-          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          # Newest iOS runtime; keys look like com.apple.CoreSimulator.SimRuntime.iOS-26-5.
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS-")) | (.key | capture("iOS-(?<v>[0-9-]+)").v | split("-") | map(tonumber)) as $v | .value[] | select(.name | startswith("iPhone")) | {v: $v, udid}] | sort_by(.v) | last | .udid')
+          xcrun simctl list devices | grep "$udid"
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
           echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
@@ -150,7 +152,7 @@ jobs:
           # safaridriver attaches to a running Safari far more reliably than it launches one.
           xcrun simctl openurl "$udid" http://localhost:8787 || true
           sleep 30
-          nohup safaridriver -p 4444 > safaridriver.log 2>&1 &
+          nohup safaridriver -p 4444 --diagnose > safaridriver.log 2>&1 &
           for i in $(seq 30); do curl -fs http://localhost:4444/status > /dev/null && break; sleep 1; done
       - run: node --test test/ios_safari.test.mjs
       - if: failure()
@@ -161,6 +163,7 @@ jobs:
             build/ios-safari-failure.png
             wrangler.log
             safaridriver.log
+            ~/Library/Logs/com.apple.WebDriver/
           retention-days: 14
 
   # Rolling pre-release: every green push to main replaces the files on the "edge" release.

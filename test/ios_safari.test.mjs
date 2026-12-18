@@ -37,8 +37,10 @@ test('first launch, setup, map and reload in iOS Safari', async () => {
   const { sessionId } = await wd('POST', '/session', {
     capabilities: { alwaysMatch: {
       browserName: 'safari', platformName: 'iOS',
-      'safari:useSimulator': true, 'safari:deviceType': 'iPhone',
-      ...(process.env.SIMULATOR_UDID && { 'safari:deviceUDID': process.env.SIMULATOR_UDID }),
+      'safari:useSimulator': true,
+      ...(process.env.SIMULATOR_UDID
+        ? { 'safari:deviceUDID': process.env.SIMULATOR_UDID }
+        : { 'safari:deviceType': 'iPhone' }),
     } },
   });
   const s = `/session/${sessionId}`;
