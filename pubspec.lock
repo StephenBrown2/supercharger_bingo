@@ -463,10 +463,10 @@ packages:
     dependency: "direct main"
     description:
       name: flutter_mapigrade
-      sha256: e31daa5c8aa27785fdab425f3c2334649875e8f140706847689a78d93014d6b7
+      sha256: "1e1eebdbf353d8d61dabedf09d443becf1d633bd750a0aa78ac402ccf6ba0082"
       url: "https://pub.dev"
     source: hosted
-    version: "0.0.4"
+    version: "1.0.5"
   flutter_rotation_sensor:
     dependency: transitive
     description:
@@ -789,6 +789,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.0.1"
+  mapigrade:
+    dependency: transitive
+    description:
+      name: mapigrade
+      sha256: "36bf5cbfcb46f83b58abde2b041d769ed267272c2fb45ec26c61a0f878ae915c"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.5"
   matcher:
     dependency: transitive
     description:
