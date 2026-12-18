@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>bingo.supercharger.checkin</id>
+  <name>Supercharger Bingo</name>
+  <summary>Track your Tesla Supercharger visits</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <developer id="bingo.supercharger">
+    <name>Stephen Brown II</name>
+  </developer>
+  <description>
+    <p>
+      A local-first check-in app for Tesla Supercharger sites. It shows sites on a map,
+      records visits on this device and can import your public visits from supercharging.life.
+    </p>
+  </description>
+  <launchable type="desktop-id">supercharger-bingo.desktop</launchable>
+  <url type="homepage">https://supercharger.bingo</url>
+  <url type="vcs-browser">https://github.com/StephenBrown2/supercharger_bingo</url>
+  <provides>
+    <binary>supercharger-bingo</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+</component>

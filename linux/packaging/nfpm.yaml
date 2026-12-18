@@ -14,6 +14,8 @@ contents:
     type: symlink
   - src: linux/packaging/supercharger-bingo.desktop
     dst: /usr/share/applications/supercharger-bingo.desktop
+  - src: linux/packaging/supercharger-bingo.appdata.xml
+    dst: /usr/share/metainfo/supercharger-bingo.appdata.xml
   - src: web/icons/Icon-512.png
     dst: /usr/share/icons/hicolor/512x512/apps/supercharger-bingo.png
 overrides:
