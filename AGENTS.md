@@ -124,7 +124,9 @@ is on Cloudflare. Full steps are in `docs/web-deployment.md`.
   the upload.
 - Deploy with `CLOUDFLARE_API_TOKEN` set from a token the user provides (the
   "Edit Cloudflare Workers" template). Never commit or log the token. Deploying
-  publishes to users, so deploy only when asked.
+  publishes to users, so deploy only when asked. A pushed `v*` tag deploys
+  automatically: the CI `web` job runs after the GitHub release, with the
+  `CLOUDFLARE_API_TOKEN` repository secret.
 - Smoke-test locally with `npx wrangler dev` and `npm run test:web`, or the
   live site with `BINGO_BASE_URL=https://supercharger.bingo npm run test:web`.
   These cover the viewport matrix in desktop Chromium and startup regressions

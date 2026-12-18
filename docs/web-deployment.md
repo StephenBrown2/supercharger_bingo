@@ -57,8 +57,11 @@ Validate the upload without publishing:
 npx wrangler deploy --dry-run --outdir /tmp/supercharger-bingo-worker
 ```
 
-After all release gates pass, deploy with `npx wrangler deploy` (log in with
-`npx wrangler login` or set `CLOUDFLARE_API_TOKEN`). The Worker is `app`, served
+A pushed `v*` tag deploys automatically: the `web` job in
+`.github/workflows/build.yml` runs once the GitHub release is published, using
+the `CLOUDFLARE_API_TOKEN` repository secret (an "Edit Cloudflare Workers"
+token). To deploy by hand after all release gates pass, run `npx wrangler deploy`
+(log in with `npx wrangler login` or set `CLOUDFLARE_API_TOKEN`). The Worker is `app`, served
 at `https://supercharger.bingo`, `https://www.supercharger.bingo` and
 `https://app.supercharger-bingo.workers.dev`. Porkbun stays the registrar; the
 DNS zone moved to Cloudflare on 2026-11-21 with Porkbun's parking records

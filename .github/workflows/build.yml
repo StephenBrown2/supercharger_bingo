@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  FLUTTER_VERSION: 3.50.1
+  FLUTTER_VERSION: 3.50.3
   # Public fingerprint of the Android release (upload) certificate.
   RELEASE_CERT_SHA256: 89c6c3626d963c77a76835811422f7c6ef2d99b013d7852a7cede7f5fc0c29df
 
@@ -257,3 +257,19 @@ jobs:
       - run: |
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "$GITHUB_REF_NAME" --generate-notes \
             --notes "The Android APKs are signed with the release key. The iOS and macOS builds are unsigned."
+
+  # A published release also goes live at https://supercharger.bingo.
+  web:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter build web --release --no-web-resources-cdn
+      - run: npx --yes wrangler@4.176.0 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
