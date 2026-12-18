@@ -13,7 +13,7 @@
       records visits on this device and can import your public visits from supercharging.life.
     </p>
   </description>
-  <launchable type="desktop-id">supercharger-bingo.desktop</launchable>
+  <launchable type="desktop-id">bingo.supercharger.checkin.desktop</launchable>
   <url type="homepage">https://supercharger.bingo</url>
   <url type="vcs-browser">https://github.com/StephenBrown2/supercharger_bingo</url>
   <provides>

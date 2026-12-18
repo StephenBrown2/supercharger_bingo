@@ -12,10 +12,10 @@ contents:
   - src: /opt/supercharger-bingo/supercharger-bingo
     dst: /usr/bin/supercharger-bingo
     type: symlink
-  - src: linux/packaging/supercharger-bingo.desktop
-    dst: /usr/share/applications/supercharger-bingo.desktop
-  - src: linux/packaging/supercharger-bingo.appdata.xml
-    dst: /usr/share/metainfo/supercharger-bingo.appdata.xml
+  - src: linux/packaging/bingo.supercharger.checkin.desktop
+    dst: /usr/share/applications/bingo.supercharger.checkin.desktop
+  - src: linux/packaging/bingo.supercharger.checkin.appdata.xml
+    dst: /usr/share/metainfo/bingo.supercharger.checkin.appdata.xml
   - src: web/icons/Icon-512.png
     dst: /usr/share/icons/hicolor/512x512/apps/supercharger-bingo.png
 overrides:

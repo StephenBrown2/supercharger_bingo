@@ -76,9 +76,12 @@ jobs:
 
           # The AppImage relies on the host's GTK, WebKitGTK and libsecret, like the deb and rpm.
           cp -r build/linux/x64/release/bundle AppDir
-          cp linux/packaging/supercharger-bingo.desktop AppDir/
-          mkdir -p AppDir/usr/share/metainfo
-          cp linux/packaging/supercharger-bingo.appdata.xml AppDir/usr/share/metainfo/
+          # appstreamcli wants the desktop file in usr/share/applications and both
+          # files named after the component ID.
+          mkdir -p AppDir/usr/share/applications AppDir/usr/share/metainfo
+          cp linux/packaging/bingo.supercharger.checkin.desktop AppDir/
+          cp linux/packaging/bingo.supercharger.checkin.desktop AppDir/usr/share/applications/
+          cp linux/packaging/bingo.supercharger.checkin.appdata.xml AppDir/usr/share/metainfo/
           cp web/icons/Icon-512.png AppDir/supercharger-bingo.png
           printf '#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/supercharger-bingo" "$@"\n' > AppDir/AppRun
           chmod +x AppDir/AppRun
