@@ -145,6 +145,49 @@ void main() {
     },
   );
 
+  test('community counts synced before any sites still mark them', () async {
+    // A first launch syncs the counts while the login screen is up, before
+    // its sites download.
+    final dio = Dio()
+      ..interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            final content = options.queryParameters['content'];
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: options.path.endsWith('/sites')
+                    ? {
+                        'results': [_siteJson('Claimed')],
+                        'recordCount': 1,
+                      }
+                    : options.path.endsWith('/changes')
+                    ? {'results': [], 'recordCount': 0}
+                    : {
+                        'data': content == 'supercharger_list_for_datatables'
+                            ? [
+                                {'supercharger_id': '50', 'checkin_qty': '3'},
+                              ]
+                            : [],
+                      },
+              ),
+            );
+          },
+        ),
+      );
+    final sync = SyncService(apiService: ApiService(dio: dio));
+    await sync.syncCommunityData();
+    expect(await db.getSites(), isEmpty);
+
+    await sync.syncSites(latitude: 39.7392, longitude: -104.9903);
+    final site = (await db.getSiteBySiteId(50))!;
+    expect(site.hasCheckins, isTrue);
+    expect(
+      (await firstStates([site], DateTime.now()))[50],
+      isNot(FirstState.upForGrabs),
+    );
+  });
   test(
     'opening history retains original OPEN across a reopening and resync',
     () async {

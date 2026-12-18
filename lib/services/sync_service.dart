@@ -35,6 +35,9 @@ class SyncService {
   final ValueNotifier<bool> sitesLoading = ValueNotifier(false);
   bool _isSyncingCheckinHistory = false;
   bool _isSyncingCheckinCounts = false;
+  // Sites with community check-ins from this launch's syncs. Sites saved later
+  // (a first login, a new region) are marked from this too.
+  final _sitesWithCheckins = <int>{};
   final ValueNotifier<bool> userImporting = ValueNotifier(false);
 
   final ApiService _apiService;
@@ -159,6 +162,11 @@ class SyncService {
     await DatabaseService.db.upsertRegionSync(regionId, maxApplied);
   }
 
+  Future<void> _saveSites(List<SitesCompanion> sites) async {
+    await DatabaseService.db.upsertSites(sites);
+    await DatabaseService.db.markSitesHaveCheckins(_sitesWithCheckins.toList());
+  }
+
   Future<void> _loadRegionSites(int regionId) async {
     var start = 0;
     while (true) {
@@ -168,7 +176,7 @@ class SyncService {
         length: ApiService.sitePageLength,
       );
       if (page.results.isEmpty) return;
-      await DatabaseService.db.upsertSites(page.results);
+      await _saveSites(page.results);
       start += page.results.length;
       if (page.results.length < ApiService.sitePageLength) return;
       if (start >= page.recordCount) return;
@@ -215,7 +223,7 @@ class SyncService {
         }
       }
       if (batch.isNotEmpty) {
-        await DatabaseService.db.upsertSites(batch);
+        await _saveSites(batch);
       }
       if (openings.isNotEmpty) {
         await DatabaseService.db.recordFirstOpeningDates(openings);
@@ -242,6 +250,7 @@ class SyncService {
           .map((c) => c.siteId.value)
           .toSet()
           .toList();
+      _sitesWithCheckins.addAll(siteIdsWithCheckins);
       await DatabaseService.db.markSitesHaveCheckins(siteIdsWithCheckins);
 
       // Update last sync time
@@ -306,6 +315,7 @@ class SyncService {
         );
       }
 
+      _sitesWithCheckins.addAll(siteIdsWithCheckins);
       await DatabaseService.db.markSitesHaveCheckins(siteIdsWithCheckins);
       // A newly opened site's premature First can be absent from the recent
       // feed. Check it directly throughout its possible site-local First day.
