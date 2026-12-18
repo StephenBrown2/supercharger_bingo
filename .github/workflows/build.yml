@@ -3,6 +3,7 @@ name: Build
 on:
   push:
     branches: [main]
+  pull_request:
 
 concurrency:
   group: build-${{ github.ref }}
@@ -25,10 +26,12 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter build apk --release --split-per-abi
-      - uses: actions/upload-artifact@v4
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
         with:
           name: android-apks
           path: build/app/outputs/flutter-apk/*-release.apk
+          retention-days: 14
 
   linux:
     runs-on: ubuntu-latest
@@ -41,10 +44,12 @@ jobs:
           cache: true
       - run: flutter build linux --release
       - run: tar -czf supercharger_bingo-linux-x64.tar.gz -C build/linux/x64/release/bundle .
-      - uses: actions/upload-artifact@v4
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
         with:
           name: linux-x64
           path: supercharger_bingo-linux-x64.tar.gz
+          retention-days: 14
 
   windows:
     runs-on: windows-latest
@@ -55,10 +60,12 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter build windows --release
-      - uses: actions/upload-artifact@v4
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
         with:
           name: windows-x64
           path: build/windows/x64/runner/Release/
+          retention-days: 14
 
   macos:
     runs-on: macos-latest
@@ -71,10 +78,12 @@ jobs:
       - run: flutter build macos --release
       # Unsigned: Gatekeeper blocks it until signing with a Developer ID is set up.
       - run: ditto -c -k --keepParent "build/macos/Build/Products/Release/Supercharger Bingo.app" supercharger_bingo-macos.zip
-      - uses: actions/upload-artifact@v4
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
         with:
           name: macos
           path: supercharger_bingo-macos.zip
+          retention-days: 14
 
   ios:
     runs-on: macos-latest
@@ -90,7 +99,9 @@ jobs:
           mkdir Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
           zip -qr supercharger_bingo-ios-unsigned.ipa Payload
-      - uses: actions/upload-artifact@v4
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
         with:
           name: ios-unsigned
           path: supercharger_bingo-ios-unsigned.ipa
+          retention-days: 14
