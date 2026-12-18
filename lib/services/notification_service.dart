@@ -82,7 +82,10 @@ class NotificationService {
       onDidReceiveNotificationResponse: _onNotificationTapped,
     );
     // A tap that launched the app arrives here, not in the callback.
-    final launch = await _notifications.getNotificationAppLaunchDetails();
+    // The Linux plugin throws UnimplementedError for launch details.
+    final launch = defaultTargetPlatform == TargetPlatform.linux
+        ? null
+        : await _notifications.getNotificationAppLaunchDetails();
     if (launch?.didNotificationLaunchApp ?? false) {
       final response = launch!.notificationResponse;
       if (response != null) _onNotificationTapped(response);
