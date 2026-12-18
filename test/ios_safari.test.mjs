@@ -55,25 +55,18 @@ test('first launch, setup, map and reload in iOS Safari', async () => {
   };
   const button = (name, click = true) => waitFor(`button ${name}`, ['button', name, false], click);
   const text = name => waitFor(`text ${name}`, [null, name, false]);
-  // Mobile Flutter enables semantics only on a real tap on its placeholder, not el.click().
+  // Mobile Flutter enables semantics only for a click inside its off-screen
+  // placeholder's bounds; el.click() reports (0, 0), so pass its centre.
   const enableSemantics = async () => {
     const deadline = Date.now() + 30000;
-    let rect;
-    while (!(rect = await run(`const el = document.querySelector('flt-semantics-placeholder');
-      if (!el) return null; const r = el.getBoundingClientRect();
-      return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };`))) {
+    while (!await run(`const el = document.querySelector('flt-semantics-placeholder');
+      if (!el) return false; const r = el.getBoundingClientRect();
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true,
+        clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 }));
+      return true;`)) {
       if (Date.now() > deadline) throw new Error('Flutter did not start');
       await new Promise(resolve => setTimeout(resolve, 250));
     }
-    await wd('POST', `${s}/actions`, { actions: [{
-      type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' },
-      actions: [
-        { type: 'pointerMove', duration: 0, x: Math.max(rect.x, 1), y: Math.max(rect.y, 1) },
-        { type: 'pointerDown', button: 0 },
-        { type: 'pointerUp', button: 0 },
-      ],
-    }] });
-    await wd('DELETE', `${s}/actions`);
   };
   const trackErrors = () => run(`window.bingoErrors = [];
     addEventListener('error', e => bingoErrors.push(String(e.message)));
