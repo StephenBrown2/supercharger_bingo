@@ -346,7 +346,8 @@ class _TourCard extends StatelessWidget {
           icon: Icons.location_on,
           why: defaultTargetPlatform == TargetPlatform.android
               ? 'They follow you when location is allowed all the time. '
-                    'Choose "Allow all the time" on the next screen.'
+                    'On the next screen, choose "Allow all the time", then go '
+                    'back to return to the tour.'
               : 'They follow you when location is allowed all the time.',
           read: (asked) async => switch (await Geolocator.checkPermission()) {
             LocationPermission.always => ('Allowed all the time', null),
