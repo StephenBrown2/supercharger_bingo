@@ -246,6 +246,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The notes list the commits since the previous version tag.
+          fetch-depth: 0
       - name: Check the tag matches pubspec.yaml
         run: |
           version=$(grep '^version:' pubspec.yaml | cut -d' ' -f2 | cut -d+ -f1)
@@ -255,8 +258,11 @@ jobs:
           path: dist
           merge-multiple: true
       - run: |
-          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "$GITHUB_REF_NAME" --generate-notes \
-            --notes "The Android APKs are signed with the release key. The iOS and macOS builds are unsigned."
+          tool/release-notes.sh "$GITHUB_REF_NAME" > notes.md
+          # Only packages: a failed attempt's diagnostics artifact can be in dist too.
+          shopt -s nullglob
+          gh release create "$GITHUB_REF_NAME" dist/*.apk dist/*.ipa dist/*.zip dist/*.deb dist/*.rpm dist/*.tar.gz dist/*.AppImage \
+            --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
 
   # A published release also goes live at https://supercharger.bingo.
   web:

@@ -12,6 +12,20 @@ A fast, cross-platform check-in app for tracking Tesla Supercharger visits. Buil
 - **Real-time Updates**: Live location marker with heading and accuracy indicators
 - **Cross-platform**: Runs on Android, iOS, Linux, macOS, Windows, and web browsers
 
+## Download
+
+- **Web**: [supercharger.bingo](https://supercharger.bingo), including the Tesla browser.
+- **Android**: get release updates through [Obtainium](https://obtainium.imranr.dev).
+  Tap the badge on your phone, or scan the code from another screen. Obtainium
+  shows the app's settings before adding it.
+
+  [<img src="docs/images/badge_obtainium.png" alt="Get it on Obtainium" height="48">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22bingo.supercharger.checkin%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FStephenBrown2%2Fsupercharger_bingo%22%2C%22author%22%3A%22StephenBrown2%22%2C%22name%22%3A%22Supercharger%20Bingo%22%7D)
+
+  <img src="docs/images/obtainium-qr.png" alt="QR code for adding Supercharger Bingo to Obtainium" width="160">
+- **All platforms**: APKs, iOS and macOS builds (unsigned), Windows, and Linux
+  packages are on the [Releases](https://github.com/StephenBrown2/supercharger_bingo/releases) page.
+  The `edge` pre-release follows every green build of `main`.
+
 ## Getting Started
 
 ### Prerequisites
