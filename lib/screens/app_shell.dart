@@ -287,6 +287,8 @@ class _AppShellState extends State<AppShell> {
     // Only the card's buttons move the tour, so a stray tap loses nothing.
     barrierInteraction: BarrierInteraction.none,
     backButtonInteraction: BackButtonInteraction.dismiss,
+    // The default bob moves the card's buttons out from under a finger.
+    disableMovingAnimation: true,
     builder: AppTourScope(
       tour: _tour,
       child: Builder(builder: _buildShell),
