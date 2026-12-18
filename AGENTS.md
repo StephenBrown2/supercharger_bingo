@@ -120,7 +120,7 @@ The web release runs on Cloudflare as the static-assets Worker `app`, at
 is on Cloudflare. Full steps are in `docs/web-deployment.md`.
 
 - Build with `flutter build web --release --no-web-resources-cdn`, then
-  `npx --yes wrangler@4.166.0 deploy --dry-run --outdir <scratch dir>` to check
+  `npx --yes wrangler@4.176.0 deploy --dry-run --outdir <scratch dir>` to check
   the upload.
 - Deploy with `CLOUDFLARE_API_TOKEN` set from a token the user provides (the
   "Edit Cloudflare Workers" template). Never commit or log the token. Deploying

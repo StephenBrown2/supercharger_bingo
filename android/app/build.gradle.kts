@@ -17,7 +17,8 @@ val keystoreProperties = Properties().apply {
 android {
     namespace = "bingo.supercharger.checkin"
     compileSdk = 37
-    ndkVersion = flutter.ndkVersion
+    // mapigrade needs NDK 30; NDKs are backward compatible.
+    ndkVersion = "30.0.16248370"
 
     compileOptions {
         // Required by flutter_local_notifications.

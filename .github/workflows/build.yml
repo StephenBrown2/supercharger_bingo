@@ -163,7 +163,7 @@ jobs:
       - run: flutter build web --release --no-web-resources-cdn
       - name: Serve the web release, boot an iPhone simulator and start safaridriver
         run: |
-          nohup npx --yes wrangler@4.166.0 dev --port 8787 > wrangler.log 2>&1 &
+          nohup npx --yes wrangler@4.176.0 dev --port 8787 > wrangler.log 2>&1 &
           # Newest iOS runtime; keys look like com.apple.CoreSimulator.SimRuntime.iOS-26-5.
           udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS-")) | (.key | capture("iOS-(?<v>[0-9-]+)").v | split("-") | map(tonumber)) as $v | .value[] | select(.name | startswith("iPhone")) | {v: $v, udid}] | sort_by(.v) | last | .udid')
           xcrun simctl list devices | grep "$udid"

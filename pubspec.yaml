@@ -13,8 +13,8 @@ dependencies:
   cupertino_icons: ^2.0.0
 
   # Map display
-  flutter_map: ^8.3.2
-  flutter_map_marker_cluster: ^8.2.2
+  flutter_map: ^8.4.0
+  flutter_map_marker_cluster: ^8.4.2
   latlong2: ^0.10.1
   flutter_map_location_marker: ^10.1.0
 
@@ -93,8 +93,3 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
-
-dependency_overrides:
-  # flutter_map_marker_cluster 8.2.2 still pins latlong2 ^0.9.1; 0.10 has no
-  # API breaks and flutter_mapigrade needs it. Drop when the cluster updates.
-  latlong2: ^0.10.1
