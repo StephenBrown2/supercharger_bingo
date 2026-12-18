@@ -2,7 +2,8 @@ import 'dart:io' show Platform;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:drift/drift.dart' hide Column;
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -57,8 +58,12 @@ UnitSystem? unitsForCountry(String? countryCode) {
       : UnitSystem.metric;
 }
 
-/// First-run setup: location, units, distances, alerts, then theme.
-/// Location comes first so it can preselect the units.
+/// The tour's pages, in order. Each tab of the bottom bar gets a page, and a
+/// permission is asked for on the page that explains what it is for.
+enum _Page { map, units, checkin, visits, alerts, liveUpdate, settings }
+
+/// First-run tour: what each tab does, with the permissions and choices that
+/// go with it. Location comes first so it can preselect the units.
 class SetupScreen extends StatefulWidget {
   final VoidCallback onDone;
 
@@ -69,7 +74,6 @@ class SetupScreen extends StatefulWidget {
 }
 
 class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
-  static const _stepCount = 5;
   int _step = 0;
   bool _loaded = false;
   bool _saving = false;
@@ -83,9 +87,21 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
   bool _notifyFirstEligible = true;
   PollingInterval _polling = PollingInterval.hours24;
   bool? _notificationsAllowed;
+  bool _liveUpdate = false;
 
   bool get _isPhone => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
   bool get _imperial => _units == UnitSystem.imperial;
+  bool get _locationAllowed =>
+      _location == LocationPermission.whileInUse ||
+      _location == LocationPermission.always;
+
+  /// The Live Update page shows only where Settings offers it: Android.
+  late final List<_Page> _pages = [
+    for (final page in _Page.values)
+      if (page != _Page.liveUpdate ||
+          (!kIsWeb && defaultTargetPlatform == TargetPlatform.android))
+        page,
+  ];
 
   @override
   void initState() {
@@ -117,11 +133,7 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
             NotificationService.instance.browserNotificationsAllowed;
       }
     });
-    if (kIsWeb &&
-        (location == LocationPermission.whileInUse ||
-            location == LocationPermission.always)) {
-      _startSiteSync();
-    }
+    if (kIsWeb && _locationAllowed) _startSiteSync();
   }
 
   Future<void> _load() async {
@@ -138,13 +150,10 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
       _notifyNewSites = settings.notifyNewSites;
       _notifyFirstEligible = settings.notifyFirstEligible;
       _polling = settings.pollingInterval;
+      _liveUpdate = settings.nearestSiteLiveUpdate;
       _loaded = true;
     });
-    if (kIsWeb &&
-        (location == LocationPermission.whileInUse ||
-            location == LocationPermission.always)) {
-      _startSiteSync();
-    }
+    if (kIsWeb && _locationAllowed) _startSiteSync();
   }
 
   Future<void> _startSiteSync() async {
@@ -155,22 +164,23 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// Foreground first. Android 11+ only grants background as a second ask.
-  Future<void> _askLocation() async {
-    final location = kIsWeb || _location == LocationPermission.denied
-        ? await LocationService.instance.requestForegroundAccess()
-        : await LocationService.instance.requestBackgroundAccess();
+  /// While in use, on the Map page. Background access waits for Alerts,
+  /// where it is explained; Android 11+ only grants it as a second ask.
+  Future<void> _askForegroundLocation() async {
+    final location = await LocationService.instance.requestForegroundAccess();
     if (mounted) setState(() => _location = location);
     if (kIsWeb) _startSiteSync();
+  }
+
+  Future<void> _askBackgroundLocation() async {
+    final location = await LocationService.instance.requestBackgroundAccess();
+    if (mounted) setState(() => _location = location);
   }
 
   /// Location if allowed, then the phone's region.
   Future<void> _guessUnits() async {
     UnitSystem? guess;
-    final allowed =
-        _location == LocationPermission.whileInUse ||
-        _location == LocationPermission.always;
-    if (allowed) {
+    if (_locationAllowed) {
       final position = await LocationService.instance.getCurrentPosition();
       if (position != null) {
         guess = unitsForTimezone(
@@ -202,13 +212,35 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
     if (mounted) setState(() => _notificationsAllowed = allowed);
   }
 
+  /// Like Settings: the Live Update needs notifications and location.
+  Future<void> _setLiveUpdate(bool value) async {
+    if (value) {
+      final notifications = await NotificationService.instance
+          .requestPermissions();
+      final location = await LocationService.instance.checkPermission();
+      if (!mounted) return;
+      setState(() => _notificationsAllowed = notifications);
+      if (!notifications || !location) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Allow notifications and location to show the nearest site',
+            ),
+          ),
+        );
+        return;
+      }
+    }
+    setState(() => _liveUpdate = value);
+  }
+
   Future<void> _next() async {
     setState(() => _saving = true);
-    if (_step == 0 && !_unitsGuessed) {
+    if (_pages[_step] == _Page.map && !_unitsGuessed) {
       _unitsGuessed = true;
       await _guessUnits();
     }
-    if (_step < _stepCount - 1) {
+    if (_step < _pages.length - 1) {
       if (mounted) {
         setState(() {
           _step++;
@@ -225,6 +257,7 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
         notifyNewSites: Value(_notifyNewSites),
         notifyFirstEligible: Value(_notifyFirstEligible),
         pollingInterval: Value(_polling),
+        nearestSiteLiveUpdate: Value(_liveUpdate),
         setupCompletedAt: Value(DateTime.now()),
       ),
     );
@@ -234,6 +267,7 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final last = _step == _pages.length - 1;
     // System Back steps back like the Back button, then closes the app.
     return PopScope(
       canPop: _step == 0,
@@ -247,7 +281,7 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    LinearProgressIndicator(value: (_step + 1) / _stepCount),
+                    LinearProgressIndicator(value: (_step + 1) / _pages.length),
                     ValueListenableBuilder<bool>(
                       valueListenable: SyncService.instance.userImporting,
                       builder: (context, importing, child) => importing
@@ -260,12 +294,14 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
                     Expanded(
                       child: ListView(
                         padding: const EdgeInsets.all(24),
-                        children: switch (_step) {
-                          0 => _locationStep(theme),
-                          1 => _unitsStep(theme),
-                          2 => _distanceStep(theme),
-                          3 => _alertsStep(theme),
-                          _ => _themeStep(theme),
+                        children: switch (_pages[_step]) {
+                          _Page.map => _mapPage(theme),
+                          _Page.units => _unitsPage(theme),
+                          _Page.checkin => _checkinPage(theme),
+                          _Page.visits => _visitsPage(theme),
+                          _Page.alerts => _alertsPage(theme),
+                          _Page.liveUpdate => _liveUpdatePage(theme),
+                          _Page.settings => _settingsPage(theme),
                         },
                       ),
                     ),
@@ -281,9 +317,7 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
                           const Spacer(),
                           FilledButton(
                             onPressed: _saving ? null : _next,
-                            child: Text(
-                              _step == _stepCount - 1 ? 'Done' : 'Next',
-                            ),
+                            child: Text(last ? 'Done' : 'Next'),
                           ),
                         ],
                       ),
@@ -295,31 +329,70 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
     );
   }
 
-  List<Widget> _header(ThemeData theme, String title, String body) => [
-    Text(title, style: theme.textTheme.headlineSmall),
-    const SizedBox(height: 12),
+  /// A page title with the icon of the tab it describes.
+  List<Widget> _header(
+    ThemeData theme,
+    IconData icon,
+    String title,
+    String body,
+  ) => [
+    Row(
+      children: [
+        CircleAvatar(
+          radius: 24,
+          backgroundColor: theme.colorScheme.secondaryContainer,
+          foregroundColor: theme.colorScheme.onSecondaryContainer,
+          child: Icon(icon),
+        ),
+        const SizedBox(width: 16),
+        Expanded(child: Text(title, style: theme.textTheme.headlineSmall)),
+      ],
+    ),
+    const SizedBox(height: 16),
     Text(body, style: theme.textTheme.bodyLarge),
     const SizedBox(height: 24),
   ];
 
-  List<Widget> _locationStep(ThemeData theme) {
+  /// Why a permission is needed, its state and the button that asks for it.
+  List<Widget> _permission(
+    ThemeData theme, {
+    required IconData icon,
+    required String why,
+    required String status,
+    (String, Future<void> Function())? action,
+  }) => [
+    Text(why, style: theme.textTheme.bodyMedium),
+    ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon),
+      title: Text(status),
+    ),
+    if (action != null)
+      FilledButton.tonal(
+        onPressed: () async {
+          await action.$2();
+        },
+        child: Text(action.$1),
+      ),
+    const SizedBox(height: 24),
+  ];
+
+  List<Widget> _mapPage(ThemeData theme) {
     final status = switch (_location) {
       LocationPermission.always => 'Allowed all the time',
       LocationPermission.whileInUse => 'Allowed while the app is open',
+      LocationPermission.deniedForever when kIsWeb =>
+        'Blocked. Change it in your browser settings',
       LocationPermission.deniedForever => 'Blocked. Change it in Settings',
       LocationPermission.unableToDetermine => 'Location not available yet',
-      null => 'Not needed on this device',
       _ => 'Not allowed yet',
     };
     final action = switch (_location) {
-      LocationPermission.denied => ('Allow location', _askLocation),
-      LocationPermission.unableToDetermine => ('Allow location', _askLocation),
-      LocationPermission.whileInUse when !kIsWeb => (
-        'Allow all the time',
-        _askLocation,
+      LocationPermission.denied || LocationPermission.unableToDetermine => (
+        'Allow location',
+        _askForegroundLocation,
       ),
-      LocationPermission.deniedForever when kIsWeb => null,
-      LocationPermission.deniedForever => (
+      LocationPermission.deniedForever when !kIsWeb => (
         'Open settings',
         Geolocator.openAppSettings,
       ),
@@ -328,31 +401,34 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
     return [
       ..._header(
         theme,
-        'Location',
-        kIsWeb
-            ? 'Allow location while this page is open to find nearby Superchargers. '
-                  'If it is blocked, change the location permission in your browser settings.'
-            : 'Supercharger Bingo finds the sites near you for check-ins. '
-                  'Allow it all the time so alerts follow you while the app is '
-                  'closed. On Android, choose "Allow all the time" on the next page.',
+        Icons.map,
+        'Map',
+        'Every Supercharger is a pin. Filter by charger type and status, '
+            'search by name, and tap a pin for stalls, directions and Check In. '
+            'Special pins mark sites where a First is still up for grabs.',
       ),
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.my_location),
-        title: Text(status),
-      ),
-      if (action != null)
-        FilledButton.tonal(
-          onPressed: () async {
-            await action.$2();
-          },
-          child: Text(action.$1),
+      if (_location != null)
+        ..._permission(
+          theme,
+          icon: Icons.my_location,
+          why: kIsWeb
+              ? 'Location centers the map on you and finds the sites near you, '
+                    'only while this page is open.'
+              : 'Location centers the map on you and finds the site you are at '
+                    'when you check in.',
+          status: status,
+          action: action,
         ),
     ];
   }
 
-  List<Widget> _unitsStep(ThemeData theme) => [
-    ..._header(theme, 'Units', 'Used for distances and radiuses.'),
+  List<Widget> _unitsPage(ThemeData theme) => [
+    ..._header(
+      theme,
+      Icons.straighten,
+      'Units',
+      'Distances and radiuses use these units.',
+    ),
     RadioGroup<UnitSystem>(
       groupValue: _units,
       onChanged: (units) {
@@ -373,78 +449,89 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
     ),
   ];
 
-  List<Widget> _distanceStep(ThemeData theme) {
-    return [
-      ..._header(theme, 'Distances', 'You can change these later in Settings.'),
-      _radius(
-        theme,
-        title: 'Alert radius',
-        detail: 'Alerts cover sites this close to you.',
-        km: _notificationRadiusKm,
-        range: alertRadiusRange(_units),
-        onChanged: (km) => setState(() => _notificationRadiusKm = km),
-      ),
-      const SizedBox(height: 24),
-      _radius(
-        theme,
-        title: 'Check-in search radius',
-        detail: 'Sites this close show in the check-in list.',
-        km: _checkinRadiusKm,
-        range: checkinRadiusRange(_units),
-        onChanged: (km) => setState(() => _checkinRadiusKm = km),
-      ),
-    ];
-  }
-
-  Widget _radius(
-    ThemeData theme, {
-    required String title,
-    required String detail,
-    required double km,
-    required RadiusRange range,
-    required ValueChanged<double> onChanged,
-  }) {
-    final shown = displayFromKm(km, _units).clamp(range.min, range.max);
-    final unit = _imperial ? 'mi' : 'km';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '$title: ${shown.toStringAsFixed(0)} $unit',
-          style: theme.textTheme.titleMedium,
-        ),
-        Text(detail, style: theme.textTheme.bodyMedium),
-        Slider(
-          value: shown,
-          min: range.min,
-          max: range.max,
-          onChanged: (value) => onChanged(kmFromDisplay(value, _units)),
-        ),
-      ],
-    );
-  }
-
-  List<Widget> _alertsStep(ThemeData theme) => [
+  List<Widget> _checkinPage(ThemeData theme) => [
     ..._header(
       theme,
+      Icons.bolt,
+      'Check-in',
+      'Charging somewhere? Tap Check-in. It lists the sites near you, '
+          'nearest first, so logging a visit takes one tap. Sites where you '
+          'could still claim a First are marked.',
+    ),
+    _radius(
+      theme,
+      title: 'Check-in search radius',
+      detail: 'Sites this close show in the check-in list.',
+      km: _checkinRadiusKm,
+      range: checkinRadiusRange(_units),
+      onChanged: (km) => setState(() => _checkinRadiusKm = km),
+    ),
+  ];
+
+  List<Widget> _visitsPage(ThemeData theme) => [
+    ..._header(
+      theme,
+      Icons.place,
+      'Visits',
+      'Every check-in lands here, newest first, along with the visits you '
+          'import from supercharging.life. A check-in that has not been sent '
+          'yet shows as Pending. Delete one you made by mistake.',
+    ),
+  ];
+
+  List<Widget> _alertsPage(ThemeData theme) => [
+    ..._header(
+      theme,
+      Icons.notifications,
       'Alerts',
       kIsWeb
-          ? 'Alerts show only while this page is open.'
-          : 'The app checks in the background for sites near you.',
+          ? 'Hear about new Superchargers and Firsts near you. In a browser, '
+                'alerts show only while this page is open.'
+          : _isPhone
+          ? 'Hear about new Superchargers and Firsts near you. The app checks '
+                'in the background.'
+          : 'Hear about new Superchargers and Firsts near you while the app is '
+                'open.',
     ),
     if (_isPhone || kIsWeb)
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.notifications),
-        title: Text(switch (_notificationsAllowed) {
+      ..._permission(
+        theme,
+        icon: Icons.notifications_active,
+        why: 'Notifications let the app tell you about them.',
+        status: switch (_notificationsAllowed) {
           true => 'Notifications allowed',
           false when kIsWeb =>
             'Notifications are off. On iPhone, add this page to the Home Screen first',
           false => 'Notifications are off. Change it in Settings',
-          null => 'Allow notifications',
-        }),
-        onTap: _notificationsAllowed == true ? null : _askNotifications,
+          null => 'Not allowed yet',
+        },
+        action: _notificationsAllowed == null
+            ? ('Allow notifications', _askNotifications)
+            : null,
       ),
+    if (_isPhone && _locationAllowed)
+      ..._permission(
+        theme,
+        icon: Icons.location_on,
+        why: Platform.isAndroid
+            ? 'Alerts follow you when location is allowed all the time. '
+                  'Choose "Allow all the time" on the next screen.'
+            : 'Alerts follow you when location is allowed all the time.',
+        status: _location == LocationPermission.always
+            ? 'Allowed all the time'
+            : 'Only while the app is open',
+        action: _location == LocationPermission.always
+            ? null
+            : ('Allow all the time', _askBackgroundLocation),
+      ),
+    _radius(
+      theme,
+      title: 'Alert radius',
+      detail: 'Alerts cover sites this close to you.',
+      km: _notificationRadiusKm,
+      range: alertRadiusRange(_units),
+      onChanged: (km) => setState(() => _notificationRadiusKm = km),
+    ),
     SwitchListTile(
       contentPadding: EdgeInsets.zero,
       title: const Text('New Superchargers'),
@@ -480,10 +567,44 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
     ),
   ];
 
-  List<Widget> _themeStep(ThemeData theme) {
+  List<Widget> _liveUpdatePage(ThemeData theme) => [
+    ..._header(
+      theme,
+      Icons.near_me,
+      'Nearest site',
+      'While you drive, a Live Update shows how far away the nearest site '
+          'you have not visited is, and which way. Tap it to open the site; '
+          'when you arrive, it offers Check In. It runs until you swipe the '
+          'app away in Recents.',
+    ),
+    ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Image.asset(
+        'assets/tour/android_live_update.png',
+        semanticLabel:
+            'A Live Update notification with the distance to the nearest site',
+      ),
+    ),
+    const SizedBox(height: 16),
+    SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Nearest Unvisited Site'),
+      subtitle: const Text('Needs notifications and location'),
+      value: _liveUpdate,
+      onChanged: _setLiveUpdate,
+    ),
+  ];
+
+  List<Widget> _settingsPage(ThemeData theme) {
     final appearance = AppearanceScope.of(context);
     return [
-      ..._header(theme, 'Theme', 'Pick how the app looks.'),
+      ..._header(
+        theme,
+        Icons.settings,
+        'Settings and theme',
+        'Change any of this later in Settings, along with your vehicles and '
+            'the layout. Pick how the app looks:',
+      ),
       RadioGroup<AppAppearance>(
         groupValue: appearance.appearance,
         onChanged: (value) {
@@ -504,5 +625,33 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
         ),
       ),
     ];
+  }
+
+  Widget _radius(
+    ThemeData theme, {
+    required String title,
+    required String detail,
+    required double km,
+    required RadiusRange range,
+    required ValueChanged<double> onChanged,
+  }) {
+    final shown = displayFromKm(km, _units).clamp(range.min, range.max);
+    final unit = _imperial ? 'mi' : 'km';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '$title: ${shown.toStringAsFixed(0)} $unit',
+          style: theme.textTheme.titleMedium,
+        ),
+        Text(detail, style: theme.textTheme.bodyMedium),
+        Slider(
+          value: shown,
+          min: range.min,
+          max: range.max,
+          onChanged: (value) => onChanged(kmFromDisplay(value, _units)),
+        ),
+      ],
+    );
   }
 }

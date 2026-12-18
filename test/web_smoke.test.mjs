@@ -80,7 +80,7 @@ for (const [width, height, deviceScaleFactor] of profiles) {
       assert.equal(await page.getByRole('button', { name: /Login with/ }).count(), 0);
       await click('Continue locally');
       await page.getByText('Allowed while the app is open', { exact: true }).waitFor();
-      for (const title of ['Units', 'Distances', 'Alerts', 'Theme']) {
+      for (const title of ['Units', 'Check-in', 'Visits', 'Alerts', 'Settings and theme']) {
         await click('Next');
         await page.getByText(title, { exact: true }).waitFor();
         await page.waitForTimeout(450);

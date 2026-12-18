@@ -53,7 +53,7 @@ test(`one location grant is reused through setup, map, and a private-tab refresh
     await page.getByText('Allowed while the app is open', { exact: true }).waitFor();
     const requestsAfterGrant = await page.evaluate(() => window.locationRequests);
     assert.equal(requestsAfterGrant, 1, 'granting location should start only one browser watch');
-    for (const title of ['Units', 'Distances', 'Alerts', 'Theme']) {
+    for (const title of ['Units', 'Check-in', 'Visits', 'Alerts', 'Settings and theme']) {
       await page.getByRole('button', { name: 'Next', exact: true }).click({ force: true });
       await page.getByText(title, { exact: true }).waitFor();
       await page.waitForTimeout(450);
@@ -114,7 +114,7 @@ test(`setup continues during import and map shows site pages before history fini
     assert.equal(await page.getByRole('textbox', { name: /username/ }).inputValue(), 'browser-test');
     await page.getByRole('textbox', { name: /username/ }).press('Tab');
     await page.getByRole('button', { name: 'Import visits', exact: true }).evaluate(el => el.click());
-    await page.getByText('Location', { exact: true }).waitFor().catch(async error => {
+    await page.getByText('Map', { exact: true }).waitFor().catch(async error => {
       console.error(`Import entry screen (${engine.name()}): ${await page.locator('body').innerText()}`);
       console.error(`Username field: ${await page.getByRole('textbox', { name: /username/ }).inputValue()}`);
       await page.screenshot({ path: `build/web-import-entry-failure-${engine.name()}.png` });
@@ -127,7 +127,7 @@ test(`setup continues during import and map shows site pages before history fini
       console.error(`Import request username: ${requestedUsername}; screen: ${await page.locator('body').innerText()}`);
       throw error;
     });
-    for (const title of ['Units', 'Distances', 'Alerts', 'Theme']) {
+    for (const title of ['Units', 'Check-in', 'Visits', 'Alerts', 'Settings and theme']) {
       await page.getByRole('button', { name: 'Next', exact: true }).click({ force: true });
       await page.getByText(title, { exact: true }).waitFor();
       await page.waitForTimeout(450);
@@ -193,7 +193,7 @@ test('import on a new browser loads sites when the first fix is slow', async () 
       console.error(`Slow-fix entry screen: ${await page.locator('body').innerText()}`);
       throw error;
     });
-    for (const title of ['Units', 'Distances', 'Alerts', 'Theme']) {
+    for (const title of ['Units', 'Check-in', 'Visits', 'Alerts', 'Settings and theme']) {
       await page.getByRole('button', { name: 'Next', exact: true }).click({ force: true });
       await page.getByText(title, { exact: true }).waitFor();
       await page.waitForTimeout(450);
@@ -248,7 +248,7 @@ test('setup shows existing browser notification permission without another reque
     await page.locator('flt-semantics-placeholder').evaluate(el => el.click());
     await page.getByRole('button', { name: 'Continue locally', exact: true }).click({ force: true });
     await page.getByText('Allowed while the app is open', { exact: true }).waitFor();
-    for (const title of ['Units', 'Distances', 'Alerts']) {
+    for (const title of ['Units', 'Check-in', 'Visits', 'Alerts']) {
       await page.getByRole('button', { name: 'Next', exact: true }).click({ force: true });
       await page.getByText(title, { exact: true }).waitFor();
       await page.waitForTimeout(450);

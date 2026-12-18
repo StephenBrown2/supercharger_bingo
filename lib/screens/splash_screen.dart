@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:geolocator/geolocator.dart' show LocationPermission;
 
 import '../services/location_service.dart';
 
@@ -27,12 +28,20 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _prepare() async {
-    // Wait for a location fix, at most 3s.
-    Future<void> locate = LocationService.instance
-        .getCurrentPosition()
-        .then((_) {})
-        .catchError((_) {});
-    await Future.any([locate, Future.delayed(const Duration(seconds: 3))]);
+    // Wait for a location fix, at most 3s. Only with access already granted:
+    // the first-run tour explains location before asking for it.
+    final location = LocationService.instance;
+    final access = await location.locationAccess().catchError(
+      (_) => LocationPermission.denied,
+    );
+    if (access != LocationPermission.denied &&
+        access != LocationPermission.deniedForever) {
+      Future<void> locate = location
+          .getCurrentPosition()
+          .then((_) {})
+          .catchError((_) {});
+      await Future.any([locate, Future.delayed(const Duration(seconds: 3))]);
+    }
     if (mounted) widget.onReady();
   }
 

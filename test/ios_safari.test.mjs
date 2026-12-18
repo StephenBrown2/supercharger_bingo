@@ -78,7 +78,7 @@ test('first launch, setup, map and reload in iOS Safari', async () => {
     await trackErrors();
     await button('Continue locally');
     await button('Allow location', false);
-    for (const title of ['Units', 'Distances', 'Alerts', 'Theme']) {
+    for (const title of ['Units', 'Check-in', 'Visits', 'Alerts', 'Settings and theme']) {
       await button('Next');
       await text(title);
       await new Promise(resolve => setTimeout(resolve, 450));
