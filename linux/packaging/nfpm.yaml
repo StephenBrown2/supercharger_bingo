@@ -1,0 +1,23 @@
+# Run from the repo root after `flutter build linux --release`.
+name: supercharger-bingo
+arch: amd64
+version: ${VERSION}
+maintainer: Stephen Brown II
+description: Fast check-in interface for supercharging.life
+homepage: https://supercharger.bingo
+contents:
+  - src: build/linux/x64/release/bundle/
+    dst: /opt/supercharger-bingo
+    type: tree
+  - src: /opt/supercharger-bingo/supercharger-bingo
+    dst: /usr/bin/supercharger-bingo
+    type: symlink
+  - src: linux/packaging/supercharger-bingo.desktop
+    dst: /usr/share/applications/supercharger-bingo.desktop
+  - src: web/icons/Icon-512.png
+    dst: /usr/share/icons/hicolor/512x512/apps/supercharger-bingo.png
+overrides:
+  deb:
+    depends: [libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0, libsecret-1-0]
+  rpm:
+    depends: [gtk3, webkit2gtk4.1, libsecret]

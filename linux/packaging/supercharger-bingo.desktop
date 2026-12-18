@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Supercharger Bingo
+Comment=Track Tesla Supercharger visits
+Exec=supercharger-bingo
+Icon=supercharger-bingo
+Categories=Utility;
+StartupWMClass=bingo.supercharger.checkin

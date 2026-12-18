@@ -43,12 +43,30 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter build linux --release
-      - run: tar -czf supercharger_bingo-linux-x64.tar.gz -C build/linux/x64/release/bundle .
+      - name: Package tar.gz, deb, rpm and AppImage
+        run: |
+          mkdir dist
+          tar -czf dist/supercharger_bingo-linux-x64.tar.gz -C build/linux/x64/release/bundle .
+
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+          export VERSION=$(grep '^version:' pubspec.yaml | cut -d' ' -f2 | cut -d+ -f1)
+          for fmt in deb rpm; do ~/go/bin/nfpm package -f linux/packaging/nfpm.yaml -p $fmt -t dist/; done
+
+          # The AppImage relies on the host's GTK, WebKitGTK and libsecret, like the deb and rpm.
+          cp -r build/linux/x64/release/bundle AppDir
+          cp linux/packaging/supercharger-bingo.desktop AppDir/
+          cp web/icons/Icon-512.png AppDir/supercharger-bingo.png
+          printf '#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/supercharger-bingo" "$@"\n' > AppDir/AppRun
+          chmod +x AppDir/AppRun
+          curl -fsSLo appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 ./appimagetool AppDir dist/supercharger_bingo-x86_64.AppImage
+          ls -l dist
       - if: github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: linux-x64
-          path: supercharger_bingo-linux-x64.tar.gz
+          path: dist/*
           retention-days: 14
 
   windows:
