@@ -12,3 +12,6 @@ PRODUCT_BUNDLE_IDENTIFIER = bingo.supercharger.checkin
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2025 bingo.supercharger. All rights reserved.
+
+// MaplibreNativeC (flutter_mapigrade) ships arm64 only, so skip Intel Macs.
+EXCLUDED_ARCHS = x86_64
