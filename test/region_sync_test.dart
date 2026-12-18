@@ -7,6 +7,7 @@ import 'package:supercharger_bingo/services/api_service.dart';
 import 'package:supercharger_bingo/services/database_service.dart';
 import 'package:supercharger_bingo/services/first_state.dart';
 import 'package:supercharger_bingo/services/sync_service.dart';
+import 'package:supercharger_bingo/services/supercharge_region.dart';
 
 import 'support/test_sqlite3.dart';
 
@@ -80,6 +81,14 @@ void main() {
   });
 
   tearDownAll(() => db.close());
+
+  test('locale country picks a region before any location fix', () {
+    expect(regionForCountry('us'), SuperchargeRegion.northAmerica);
+    expect(regionForCountry('DE'), SuperchargeRegion.europe);
+    expect(regionForCountry('BR'), SuperchargeRegion.southAmerica);
+    expect(regionForCountry('AU'), SuperchargeRegion.asiaPacific);
+    expect(regionForCountry(null), isNull);
+  });
 
   test(
     'new-opening history removes a premature First missing from the recent feed',
@@ -263,6 +272,7 @@ void main() {
       final sync = SyncService(
         apiService: ApiService(dio: dio),
         locate: () async => null,
+        country: () => null,
       );
 
       await sync.syncSites();

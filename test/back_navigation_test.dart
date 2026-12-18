@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supercharger_bingo/database/database.dart';
 import 'package:supercharger_bingo/screens/app_shell.dart';
-import 'package:supercharger_bingo/screens/setup_screen.dart';
 import 'package:supercharger_bingo/services/database_service.dart';
 import 'package:supercharger_bingo/services/timezone_service.dart';
 import 'package:supercharger_bingo/theme/app_theme.dart';
@@ -52,27 +51,6 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
   }
-
-  testWidgets('Back steps through setup, then closes the app', (tester) async {
-    final appearance = AppearanceController(AppAppearance.system);
-    addTearDown(appearance.dispose);
-    await tester.pumpWidget(
-      AppearanceScope(
-        controller: appearance,
-        child: MaterialApp(home: SetupScreen(onDone: () {})),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(FilledButton).last);
-    await tester.pumpAndSettle();
-    expect(find.text('Back'), findsOneWidget);
-
-    await back(tester);
-    expect(find.text('Back'), findsNothing);
-    expect(exits, 0);
-    await back(tester);
-    expect(exits, 1);
-  });
 
   testWidgets('Back closes the drawer and pages, returns to Map, then exits', (
     tester,

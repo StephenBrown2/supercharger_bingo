@@ -188,6 +188,29 @@ class NotificationService {
     };
   }
 
+  /// Whether alerts may show now, without asking. Null when the browser has
+  /// not been asked yet.
+  Future<bool?> notificationsAllowed() async {
+    if (kIsWeb) return browserNotificationsAllowed;
+    if (Platform.isAndroid) {
+      return await _notifications
+              .resolvePlatformSpecificImplementation<
+                AndroidFlutterLocalNotificationsPlugin
+              >()
+              ?.areNotificationsEnabled() ??
+          false;
+    }
+    if (Platform.isIOS) {
+      final options = await _notifications
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >()
+          ?.checkPermissions();
+      return options?.isEnabled ?? false;
+    }
+    return true;
+  }
+
   /// Request notification permissions (iOS)
   Future<bool> requestPermissions() async {
     // The browser shows its prompt only from a tap. A browser without the

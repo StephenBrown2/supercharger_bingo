@@ -68,6 +68,8 @@ async function openApp(engine) {
     await page.goto(baseURL);
     await page.locator('flt-semantics-placeholder').evaluate(el => el.click());
     await click(page, 'Continue locally');
+    await page.getByText('1 of 10', { exact: true }).waitFor();
+    await click(page, 'Next');
     await page.getByRole('button', { name: 'Allow location', exact: true }).waitFor();
     return { browser, page };
   } catch (error) {
@@ -83,9 +85,9 @@ async function finishSetup(page, allow = true) {
     await click(page, 'Allow location');
     await page.getByText('Allowed while the app is open', { exact: true }).waitFor();
   }
-  for (const title of ['Units', 'Check-in', 'Visits', 'Alerts', 'Settings and theme']) {
+  for (let n = 3; n <= 10; n++) {
     await click(page, 'Next');
-    await page.getByText(title, { exact: true }).waitFor();
+    await page.getByText(`${n} of 10`, { exact: true }).waitFor();
     await page.waitForTimeout(450);
   }
   await click(page, 'Done');

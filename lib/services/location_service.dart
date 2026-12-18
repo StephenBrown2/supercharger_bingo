@@ -24,7 +24,7 @@ class LocationService {
   static const _cacheValidDuration = Duration(minutes: 5);
   bool _webLocationGranted = false;
   Stream<Position>? _webPositions;
-  Completer<void> _webGrant = Completer<void>();
+  Completer<void> _grant = Completer<void>();
 
   /// MainActivity asks for background location on its own. See there.
   static const _androidLocation = MethodChannel('supercharger_bingo/location');
@@ -55,7 +55,11 @@ class LocationService {
 
   /// Only a user action may ask for a new browser location grant.
   Future<LocationPermission> requestForegroundAccess() async {
-    if (!kIsWeb) return Geolocator.requestPermission();
+    if (!kIsWeb) {
+      final permission = await Geolocator.requestPermission();
+      await checkPermission();
+      return permission;
+    }
     if (_webLocationGranted && cachedPosition != null) {
       return LocationPermission.whileInUse;
     }
@@ -100,14 +104,14 @@ class LocationService {
       await for (final position in positions) {
         _webLocationGranted = true;
         _remember(position);
-        if (!_webGrant.isCompleted) _webGrant.complete();
+        if (!_grant.isCompleted) _grant.complete();
         yield position;
       }
     } on PermissionDeniedException {
       // await-for cancels the denied watch before another can be started.
       _webLocationGranted = false;
       _webPositions = null;
-      if (_webGrant.isCompleted) _webGrant = Completer<void>();
+      if (_grant.isCompleted) _grant = Completer<void>();
       rethrow;
     }
   }
@@ -148,34 +152,19 @@ class LocationService {
     }
   }
 
-  /// Check and request location permissions
+  /// Whether location is allowed now. Never asks: only a user action may
+  /// show the prompt, through [requestForegroundAccess].
   Future<bool> checkPermission() async {
     // On Linux, skip permission checks - they don't work reliably
     if (isLinuxDesktop) return true;
-    if (kIsWeb) {
-      final permission = await locationAccess();
-      return permission == LocationPermission.whileInUse ||
-          permission == LocationPermission.always;
-    }
-
-    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      return false;
-    }
-
-    LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
-        return false;
-      }
-    }
-
-    if (permission == LocationPermission.deniedForever) {
-      return false;
-    }
-
-    return true;
+    if (!kIsWeb && !await Geolocator.isLocationServiceEnabled()) return false;
+    final permission = await locationAccess();
+    final allowed =
+        permission == LocationPermission.whileInUse ||
+        permission == LocationPermission.always;
+    // A grant from system settings also wakes a waiting position stream.
+    if (allowed && !kIsWeb && !_grant.isCompleted) _grant.complete();
+    return allowed;
   }
 
   /// Current position, or the cached one if still fresh. Devices with real
@@ -367,7 +356,7 @@ class LocationService {
   Stream<Position> getPositionStream() async* {
     if (kIsWeb) {
       while (true) {
-        if (!await checkPermission()) await _webGrant.future;
+        if (!await checkPermission()) await _grant.future;
         final cached = cachedPosition;
         if (cached != null) yield cached;
         try {
@@ -379,6 +368,8 @@ class LocationService {
         }
       }
     }
+    // Without access the platform stream errors and ends: wait for a grant.
+    if (!isLinuxDesktop && !await checkPermission()) await _grant.future;
     final now = await _gpsFix();
     if (now != null) yield now;
     yield* Geolocator.getPositionStream(

@@ -77,10 +77,12 @@ test('first launch, setup, map and reload in iOS Safari', async () => {
     await enableSemantics();
     await trackErrors();
     await button('Continue locally');
+    await text('1 of 10');
+    await button('Next');
     await button('Allow location', false);
-    for (const title of ['Units', 'Check-in', 'Visits', 'Alerts', 'Settings and theme']) {
+    for (let n = 3; n <= 10; n++) {
       await button('Next');
-      await text(title);
+      await text(`${n} of 10`);
       await new Promise(resolve => setTimeout(resolve, 450));
     }
     await button('Done');

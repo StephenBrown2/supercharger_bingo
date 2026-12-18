@@ -5,7 +5,7 @@ import 'database/database.dart';
 import 'screens/app_shell.dart';
 import 'screens/splash_screen.dart';
 import 'screens/login_screen.dart';
-import 'screens/setup_screen.dart';
+import 'services/first_run.dart';
 import 'services/checkin_log.dart';
 import 'services/checkin_outbox.dart';
 import 'services/database_service.dart';
@@ -62,7 +62,7 @@ class SuperchargerBingoApp extends StatefulWidget {
 
 class _SuperchargerBingoAppState extends State<SuperchargerBingoApp> {
   bool _hasCompletedSetup = false;
-  bool _needsSetup = false;
+  bool _startTour = false;
   bool _isLoading = true;
   late final AppearanceController _appearance;
 
@@ -84,17 +84,25 @@ class _SuperchargerBingoAppState extends State<SuperchargerBingoApp> {
   }
 
   Future<void> _checkAuthStatus() async {
-    final settings = await DatabaseService.db.getUserSettings();
+    var settings = await DatabaseService.db.getUserSettings();
+    // The first launch after login guesses the units and runs the tour,
+    // which asks for each permission where the app uses it.
+    final firstRun =
+        settings.lastLoginAt != null && settings.setupCompletedAt == null;
+    if (firstRun) {
+      await completeFirstRun();
+      settings = await DatabaseService.db.getUserSettings();
+    }
     setState(() {
       // Consider setup complete if user has been through login screen
       _hasCompletedSetup = settings.lastLoginAt != null;
-      _needsSetup = settings.setupCompletedAt == null;
+      _startTour = firstRun;
       _isLoading = false;
     });
 
     // Sync sites on startup (supercharge.info has CORS enabled, works on web).
-    // It asks for location, so it waits until setup has asked first.
-    if (settings.setupCompletedAt != null) {
+    // Before login, the login screen syncs them itself.
+    if (settings.lastLoginAt != null) {
       try {
         await SyncService.instance.syncSites();
       } catch (e) {
@@ -108,11 +116,13 @@ class _SuperchargerBingoAppState extends State<SuperchargerBingoApp> {
 
     // Site and First alerts come from supercharge.info, so a device-only
     // sign-in still schedules them. The check-in post itself still waits
-    // for a session. Setup asks for permissions in its own order first.
-    if (settings.lastLoginAt != null && settings.setupCompletedAt != null) {
+    // for a session.
+    if (settings.lastLoginAt != null) {
       // Android 13+ and iOS drop alerts until the user allows them. The
-      // browser asks only from a tap, in setup or Settings.
-      if (!kIsWeb) await NotificationService.instance.requestPermissions();
+      // browser asks only from a tap, and the tour asks on its alerts step.
+      if (!kIsWeb && !firstRun) {
+        await NotificationService.instance.requestPermissions();
+      }
       await NotificationService.instance.scheduleBackgroundSync(settings);
       await NearestSiteService.instance.sync(settings);
       // The First check reads the history this sync writes.
@@ -121,10 +131,9 @@ class _SuperchargerBingoAppState extends State<SuperchargerBingoApp> {
     }
   }
 
-  void _onLoginSuccess() {
-    setState(() => _hasCompletedSetup = true);
-    _checkAuthStatus(); // Re-run to set up background tasks
-  }
+  // Re-run to open the app, with the tour on a first login, and set up
+  // background tasks.
+  void _onLoginSuccess() => _checkAuthStatus();
 
   @override
   Widget build(BuildContext context) {
@@ -157,12 +166,10 @@ class _SuperchargerBingoAppState extends State<SuperchargerBingoApp> {
                   key: const ValueKey('login'),
                   onLoginSuccess: _onLoginSuccess,
                 )
-              : _needsSetup
-              ? SetupScreen(
-                  key: const ValueKey('setup'),
-                  onDone: _checkAuthStatus,
-                )
-              : const AppShell(key: ValueKey('appShell')),
+              : AppShell(
+                  key: const ValueKey('appShell'),
+                  startTour: _startTour,
+                ),
         ),
       ),
     );

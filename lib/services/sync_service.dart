@@ -39,10 +39,16 @@ class SyncService {
 
   final ApiService _apiService;
   final Future<LocationFix?> Function() _locate;
+  final String? Function() _country;
 
-  SyncService({ApiService? apiService, Future<LocationFix?> Function()? locate})
-    : _apiService = apiService ?? ApiService.instance,
-      _locate = locate ?? SyncService.deviceLocation;
+  SyncService({
+    ApiService? apiService,
+    Future<LocationFix?> Function()? locate,
+    String? Function()? country,
+  }) : _apiService = apiService ?? ApiService.instance,
+       _locate = locate ?? SyncService.deviceLocation,
+       _country =
+           country ?? (() => PlatformDispatcher.instance.locale.countryCode);
 
   static Future<LocationFix?> deviceLocation() async {
     try {
@@ -86,8 +92,8 @@ class SyncService {
   /// Sync the user's region from supercharge.info.
   ///
   /// The first pull pages `/sites` and opening history for that region.
-  /// Later pulls apply only newer `/changes` rows. With no fix and
-  /// no stored location, this does not download the full site list.
+  /// Later pulls apply only newer `/changes` rows. With no fix and no
+  /// stored location, the device locale's country picks the region.
   Future<void> syncSites({double? latitude, double? longitude}) async {
     if (sitesLoading.value) return;
     sitesLoading.value = true;
@@ -95,20 +101,22 @@ class SyncService {
 
     try {
       final fix = await _resolveFix(latitude, longitude);
-      if (fix == null) return;
+      // No fix yet: the device locale's country picks the region, so a
+      // first launch shows pins before any location grant.
+      final regionId = fix == null
+          ? regionForCountry(_country())
+          : SuperchargeRegion.forCoordinates(fix.latitude, fix.longitude);
+      if (regionId == null) return;
       started = true;
 
-      await DatabaseService.db.updateUserSettings(
-        UserSettingsTableCompanion(
-          lastLatitude: Value(fix.latitude),
-          lastLongitude: Value(fix.longitude),
-        ),
-      );
-
-      final regionId = SuperchargeRegion.forCoordinates(
-        fix.latitude,
-        fix.longitude,
-      );
+      if (fix != null) {
+        await DatabaseService.db.updateUserSettings(
+          UserSettingsTableCompanion(
+            lastLatitude: Value(fix.latitude),
+            lastLongitude: Value(fix.longitude),
+          ),
+        );
+      }
       await _syncRegion(regionId);
 
       await DatabaseService.db.updateUserSettings(

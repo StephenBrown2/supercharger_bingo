@@ -18,6 +18,8 @@ test('browser setup requests foreground location', async () => {
     await page.goto(baseURL);
     await page.locator('flt-semantics-placeholder').evaluate(el => el.click());
     await page.getByRole('button', { name: 'Continue locally', exact: true }).click();
+    await page.getByText('1 of 10', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Next', exact: true }).click({ force: true });
     await page.getByRole('button', { name: 'Allow location', exact: true }).waitFor();
     assert.match(await page.locator('body').innerText(), /while this page is open/);
   } finally {
@@ -79,14 +81,16 @@ for (const [width, height, deviceScaleFactor] of profiles) {
       ].join('\n'));
       assert.equal(await page.getByRole('button', { name: /Login with/ }).count(), 0);
       await click('Continue locally');
+      await page.getByText('1 of 10', { exact: true }).waitFor();
+      await click('Next');
       await page.getByText('Allowed while the app is open', { exact: true }).waitFor();
-      for (const title of ['Units', 'Check-in', 'Visits', 'Alerts', 'Settings and theme']) {
+      for (let n = 3; n <= 10; n++) {
         await click('Next');
-        await page.getByText(title, { exact: true }).waitFor();
+        await page.getByText(`${n} of 10`, { exact: true }).waitFor();
         await page.waitForTimeout(450);
       }
       await click('Done');
-      await page.getByText('Settings', { exact: true }).waitFor();
+      await page.getByRole('button', { name: /Charger type/ }).waitFor();
       // NavigationDestination labels are painted on canvas in material_ui.
       await page.touchscreen.tap(width * 5 / 8, height - 35);
       await page.getByText('No visits yet', { exact: true }).waitFor();

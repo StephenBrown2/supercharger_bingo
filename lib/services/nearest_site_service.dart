@@ -94,6 +94,35 @@ String chipDistance(double km, UnitSystem units) {
   return '$number $unit';
 }
 
+/// What the Live Update shows for [nearest]: the large distance with
+/// [direction] (empty when directions are off), the line under the site
+/// name, and whether it offers Check In. The tour's preview uses it too.
+({String metric, String label, String construction, bool checkIn})
+liveUpdateText(NearestSite nearest, UnitSystem units, String direction) {
+  final site = nearest.site;
+  final construction = site.status == SiteStatus.construction
+      ? ' · Under construction'
+      : '';
+  final street = site.street?.trim();
+  final place = street != null && street.isNotEmpty
+      ? street
+      : direction.isEmpty
+      ? 'Distance'
+      : directionPhrase(compassPoint(nearest.bearing));
+  return (
+    // At 0.0 the compass point is GPS noise. Arrows from the driving
+    // direction or the phone compass still help, so they stay.
+    metric:
+        displayFromKm(nearest.km, units) < 0.05 &&
+            direction.trim() == compassPoint(nearest.bearing)
+        ? chipDistance(nearest.km, units)
+        : '${chipDistance(nearest.km, units)}$direction',
+    label: withSiteType(site, '$place$construction'),
+    construction: construction,
+    checkIn: nearest.km < checkInFromNotificationKm,
+  );
+}
+
 /// Starts and stops the Android Live Update showing the nearest unvisited
 /// site. The work runs in NearestSiteEngineService, a location foreground
 /// service with its own Flutter engine running [nearestSiteMain], so it keeps
@@ -270,36 +299,24 @@ class _LiveUpdate {
     if (nearest == null || position == null) return;
     final site = nearest.site;
     final units = _settings.unitSystem;
-    final distance = chipDistance(nearest.km, units);
-    final show = _settings.nearestSiteShowDirection;
-    final direction = show
+    final direction = _settings.nearestSiteShowDirection
         ? ' ${directionTo(nearest.bearing, travel: _travel(position), compass: _compass)}'
         : '';
-    final construction = site.status == SiteStatus.construction
-        ? ' · Under construction'
-        : '';
+    final text = liveUpdateText(nearest, units, direction);
     await _show({
       'title': site.name,
-      'body': '${formatDistance(nearest.km, units)}$direction$construction',
-      'chip': distance,
+      'body':
+          '${formatDistance(nearest.km, units)}$direction${text.construction}',
+      'chip': chipDistance(nearest.km, units),
       // Android 17 shows the distance large on the right, with this line
       // under the name, such as "1.2 mi NE".
-      'metric': '$distance$direction',
-      'metricLabel': withSiteType(
-        site,
-        '${_street(site) ?? (show ? directionPhrase(compassPoint(nearest.bearing)) : 'Distance')}'
-        '$construction',
-      ),
+      'metric': text.metric,
+      'metricLabel': text.label,
       'siteId': site.siteId,
-      'checkIn': nearest.km < checkInFromNotificationKm,
+      'checkIn': text.checkIn,
       'latitude': site.latitude,
       'longitude': site.longitude,
     });
-  }
-
-  static String? _street(Site site) {
-    final street = site.street?.trim();
-    return street == null || street.isEmpty ? null : street;
   }
 
   Future<void> _show(Map<String, Object?> update) async {

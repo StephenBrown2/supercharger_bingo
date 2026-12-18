@@ -19,6 +19,7 @@ import '../services/nearest_site_service.dart';
 import '../services/notification_service.dart';
 import '../services/sync_service.dart';
 import '../theme/app_theme.dart';
+import 'app_tour.dart';
 import 'login_screen.dart';
 import 'vehicles_screen.dart';
 
@@ -125,10 +126,10 @@ class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  State<SettingsScreen> createState() => SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class SettingsScreenState extends State<SettingsScreen> {
   MutableSettings? _settings;
   bool _isLoading = true;
   bool _isSyncingSites = false;
@@ -304,11 +305,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) setState(() => _locationAccess = access);
   }
 
+  /// Rereads what other screens and the tour may have changed. The tab stays
+  /// mounted, so its copy would otherwise go stale and be saved back.
+  Future<void> reload() async {
+    await _loadSettings();
+    await _loadLocationAccess();
+  }
+
+  /// The tour's "Allow all the time": its card already explains why.
+  Future<void> allowBackgroundLocation() async {
+    final access = await LocationService.instance.requestBackgroundAccess();
+    if (mounted) setState(() => _locationAccess = access);
+  }
+
   /// The live notification needs notifications and location while in use.
-  Future<void> _setNearestSiteLiveUpdate(bool value) async {
+  Future<void> setNearestSiteLiveUpdate(bool value) async {
     if (value) {
       final notifications = await NotificationService.instance
           .requestPermissions();
+      await LocationService.instance.requestForegroundAccess();
       final location = await LocationService.instance.checkPermission();
       if (!mounted) return;
       if (!notifications || !location) {
@@ -328,6 +343,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadSettings() async {
     final settings = await DatabaseService.db.getUserSettings();
+    if (!mounted) return;
     setState(() {
       _settings = MutableSettings.from(settings);
       _isLoading = false;
@@ -362,6 +378,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: _isLoading
             ? const Center(child: CircularProgressIndicator())
             : ListView(
+                // Builds the rows below the fold that the tour scrolls to.
+                scrollCacheExtent: const ScrollCacheExtent.pixels(2000),
                 children: [
                   // Account section
                   _buildSectionHeader(theme, 'Account'),
@@ -380,28 +398,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const Divider(),
 
                   _buildSectionHeader(theme, 'Appearance'),
-                  ListTile(
-                    leading: const Icon(Icons.palette_outlined),
-                    title: const Text('Theme'),
-                    subtitle: Text(
-                      appearanceLabel(
-                        _settings?.appAppearance ?? AppAppearance.system,
-                      ),
+                  tourTarget(
+                    context,
+                    TourStep.appearance,
+                    Column(
+                      children: [
+                        ListTile(
+                          leading: const Icon(Icons.palette_outlined),
+                          title: const Text('Theme'),
+                          subtitle: Text(
+                            appearanceLabel(
+                              _settings?.appAppearance ?? AppAppearance.system,
+                            ),
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: _showThemePicker,
+                        ),
+                        ..._buildNavigationTiles(theme),
+                        ListTile(
+                          leading: const Icon(Icons.straighten),
+                          title: const Text('Distance Units'),
+                          subtitle: Text(
+                            _settings?.unitSystem == UnitSystem.metric
+                                ? 'Metric (km) for all distances'
+                                : 'Imperial (miles) for all distances',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: _showUnitSystemPicker,
+                        ),
+                      ],
                     ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: _showThemePicker,
-                  ),
-                  ..._buildNavigationTiles(theme),
-                  ListTile(
-                    leading: const Icon(Icons.straighten),
-                    title: const Text('Distance Units'),
-                    subtitle: Text(
-                      _settings?.unitSystem == UnitSystem.metric
-                          ? 'Metric (km) for all distances'
-                          : 'Imperial (miles) for all distances',
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: _showUnitSystemPicker,
                   ),
                   SwitchListTile(
                     secondary: const Icon(Icons.bubble_chart),
@@ -416,41 +442,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const Divider(),
 
                   // Notifications section
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildSectionHeader(theme, 'Notifications'),
-                      ),
-                      IconButton(
-                        tooltip: 'Notification grouping help',
-                        icon: const Icon(Icons.info_outline),
-                        onPressed: _showNotificationGroupingHelp,
-                      ),
-                    ],
-                  ),
-                  SwitchListTile(
-                    secondary: const Icon(Icons.notifications_active),
-                    title: const Text('New Superchargers'),
-                    subtitle: const Text('Alert when a site opens nearby'),
-                    value: _settings?.notifyNewSites ?? true,
-                    onChanged: (value) {
-                      setState(() => _settings?.notifyNewSites = value);
-                      _saveSettings();
-                      if (value) _ensureAlertPermissions();
-                    },
-                  ),
-                  SwitchListTile(
-                    secondary: const Icon(Icons.star),
-                    title: const Text('First Countdown Started'),
-                    subtitle: const Text(
-                      'Alert when a nearby First is claimed',
+                  tourTarget(
+                    context,
+                    TourStep.alerts,
+                    Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildSectionHeader(
+                                theme,
+                                'Notifications',
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Notification grouping help',
+                              icon: const Icon(Icons.info_outline),
+                              onPressed: _showNotificationGroupingHelp,
+                            ),
+                          ],
+                        ),
+                        SwitchListTile(
+                          secondary: const Icon(Icons.notifications_active),
+                          title: const Text('New Superchargers'),
+                          subtitle: const Text(
+                            'Alert when a site opens nearby',
+                          ),
+                          value: _settings?.notifyNewSites ?? true,
+                          onChanged: (value) {
+                            setState(() => _settings?.notifyNewSites = value);
+                            _saveSettings();
+                            if (value) _ensureAlertPermissions();
+                          },
+                        ),
+                        SwitchListTile(
+                          secondary: const Icon(Icons.star),
+                          title: const Text('First Countdown Started'),
+                          subtitle: const Text(
+                            'Alert when a nearby First is claimed',
+                          ),
+                          value: _settings?.notifyFirstEligible ?? true,
+                          onChanged: (value) {
+                            setState(
+                              () => _settings?.notifyFirstEligible = value,
+                            );
+                            _saveSettings();
+                            if (value) _ensureAlertPermissions();
+                          },
+                        ),
+                      ],
                     ),
-                    value: _settings?.notifyFirstEligible ?? true,
-                    onChanged: (value) {
-                      setState(() => _settings?.notifyFirstEligible = value);
-                      _saveSettings();
-                      if (value) _ensureAlertPermissions();
-                    },
                   ),
                   ListTile(
                     leading: const Icon(Icons.radar),
@@ -478,12 +519,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   if (!kIsWeb &&
                       defaultTargetPlatform == TargetPlatform.android) ...[
-                    SwitchListTile(
-                      secondary: const Icon(Icons.near_me),
-                      title: const Text('Nearest Unvisited Site'),
-                      subtitle: const Text('Live distance while the app runs'),
-                      value: _settings?.nearestSiteLiveUpdate ?? false,
-                      onChanged: _setNearestSiteLiveUpdate,
+                    tourTarget(
+                      context,
+                      TourStep.liveUpdate,
+                      SwitchListTile(
+                        secondary: const Icon(Icons.near_me),
+                        title: const Text('Nearest Unvisited Site'),
+                        subtitle: const Text(
+                          'Live distance while the app runs',
+                        ),
+                        value: _settings?.nearestSiteLiveUpdate ?? false,
+                        onChanged: setNearestSiteLiveUpdate,
+                      ),
                     ),
                     SwitchListTile(
                       secondary: const Icon(Icons.construction),
@@ -680,6 +727,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                   // About section
                   _buildSectionHeader(theme, 'About'),
+                  if (AppTourScope.maybeOf(context) case final tour?)
+                    ListTile(
+                      leading: const Icon(Icons.tour_outlined),
+                      title: const Text('Show the app tour'),
+                      subtitle: const Text('What each part of the app does'),
+                      onTap: tour.start,
+                    ),
                   ListTile(
                     leading: const Icon(Icons.info),
                     title: const Text('Supercharger Bingo'),

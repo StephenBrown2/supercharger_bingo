@@ -47,15 +47,17 @@ test(`one location grant is reused through setup, map, and a private-tab refresh
     await page.goto(baseURL);
     await page.locator('flt-semantics-placeholder').evaluate(el => el.click());
     await page.getByRole('button', { name: 'Continue locally', exact: true }).click({ force: true });
+    await page.getByText('1 of 10', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Next', exact: true }).click({ force: true });
     await page.getByRole('button', { name: 'Allow location', exact: true }).waitFor();
     assert.equal(await page.evaluate(() => window.locationRequests), 0);
     await page.getByRole('button', { name: 'Allow location', exact: true }).click({ force: true });
     await page.getByText('Allowed while the app is open', { exact: true }).waitFor();
     const requestsAfterGrant = await page.evaluate(() => window.locationRequests);
     assert.equal(requestsAfterGrant, 1, 'granting location should start only one browser watch');
-    for (const title of ['Units', 'Check-in', 'Visits', 'Alerts', 'Settings and theme']) {
+    for (let n = 3; n <= 10; n++) {
       await page.getByRole('button', { name: 'Next', exact: true }).click({ force: true });
-      await page.getByText(title, { exact: true }).waitFor();
+      await page.getByText(`${n} of 10`, { exact: true }).waitFor();
       await page.waitForTimeout(450);
     }
     await page.getByRole('button', { name: 'Done', exact: true }).click({ force: true });
@@ -114,12 +116,13 @@ test(`setup continues during import and map shows site pages before history fini
     assert.equal(await page.getByRole('textbox', { name: /username/ }).inputValue(), 'browser-test');
     await page.getByRole('textbox', { name: /username/ }).press('Tab');
     await page.getByRole('button', { name: 'Import visits', exact: true }).evaluate(el => el.click());
-    await page.getByText('Map', { exact: true }).waitFor().catch(async error => {
+    await page.getByText('1 of 10', { exact: true }).waitFor().catch(async error => {
       console.error(`Import entry screen (${engine.name()}): ${await page.locator('body').innerText()}`);
       console.error(`Username field: ${await page.getByRole('textbox', { name: /username/ }).inputValue()}`);
       await page.screenshot({ path: `build/web-import-entry-failure-${engine.name()}.png` });
       throw error;
     });
+    await page.getByRole('button', { name: 'Next', exact: true }).click({ force: true });
     const allow = page.getByRole('button', { name: 'Allow location', exact: true });
     if (await allow.count()) await allow.click({ force: true });
     await page.getByText('Allowed while the app is open', { exact: true }).waitFor();
@@ -127,9 +130,9 @@ test(`setup continues during import and map shows site pages before history fini
       console.error(`Import request username: ${requestedUsername}; screen: ${await page.locator('body').innerText()}`);
       throw error;
     });
-    for (const title of ['Units', 'Check-in', 'Visits', 'Alerts', 'Settings and theme']) {
+    for (let n = 3; n <= 10; n++) {
       await page.getByRole('button', { name: 'Next', exact: true }).click({ force: true });
-      await page.getByText(title, { exact: true }).waitFor();
+      await page.getByText(`${n} of 10`, { exact: true }).waitFor();
       await page.waitForTimeout(450);
     }
     await page.getByRole('button', { name: 'Done', exact: true }).click({ force: true });
@@ -189,13 +192,15 @@ test('import on a new browser loads sites when the first fix is slow', async () 
     assert.equal(await page.getByRole('textbox', { name: /username/ }).inputValue(), 'browser-test');
     await page.getByRole('textbox', { name: /username/ }).press('Tab');
     await page.getByRole('button', { name: 'Import visits', exact: true }).evaluate(el => el.click());
+    await page.getByText('1 of 10', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Next', exact: true }).click({ force: true });
     await page.getByText('Allowed while the app is open', { exact: true }).waitFor().catch(async error => {
       console.error(`Slow-fix entry screen: ${await page.locator('body').innerText()}`);
       throw error;
     });
-    for (const title of ['Units', 'Check-in', 'Visits', 'Alerts', 'Settings and theme']) {
+    for (let n = 3; n <= 10; n++) {
       await page.getByRole('button', { name: 'Next', exact: true }).click({ force: true });
-      await page.getByText(title, { exact: true }).waitFor();
+      await page.getByText(`${n} of 10`, { exact: true }).waitFor();
       await page.waitForTimeout(450);
     }
     await page.getByRole('button', { name: 'Done', exact: true }).click({ force: true });
@@ -226,6 +231,8 @@ test('setup refreshes location after returning from browser settings', async () 
     await page.goto(baseURL);
     await page.locator('flt-semantics-placeholder').evaluate(el => el.click());
     await page.getByRole('button', { name: 'Continue locally', exact: true }).click({ force: true });
+    await page.getByText('1 of 10', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Next', exact: true }).click({ force: true });
     await page.getByRole('button', { name: 'Allow location', exact: true }).waitFor();
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
     await context.grantPermissions(['geolocation']);
@@ -247,10 +254,12 @@ test('setup shows existing browser notification permission without another reque
     await page.goto(baseURL);
     await page.locator('flt-semantics-placeholder').evaluate(el => el.click());
     await page.getByRole('button', { name: 'Continue locally', exact: true }).click({ force: true });
+    await page.getByText('1 of 10', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Next', exact: true }).click({ force: true });
     await page.getByText('Allowed while the app is open', { exact: true }).waitFor();
-    for (const title of ['Units', 'Check-in', 'Visits', 'Alerts']) {
+    for (let n = 3; n <= 10; n++) {
       await page.getByRole('button', { name: 'Next', exact: true }).click({ force: true });
-      await page.getByText(title, { exact: true }).waitFor();
+      await page.getByText(`${n} of 10`, { exact: true }).waitFor();
       await page.waitForTimeout(450);
     }
     await page.getByText('Notifications allowed', { exact: true }).waitFor();
@@ -276,6 +285,8 @@ test('setup keeps the granted result when the browser permission query is stale'
     await page.goto(baseURL);
     await page.locator('flt-semantics-placeholder').evaluate(el => el.click());
     await page.getByRole('button', { name: 'Continue locally', exact: true }).click({ force: true });
+    await page.getByText('1 of 10', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Next', exact: true }).click({ force: true });
     await page.getByRole('button', { name: 'Allow location', exact: true }).click({ force: true });
     await page.getByText('Allowed while the app is open', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Allow location', exact: true }).count(), 0);

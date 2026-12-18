@@ -48,6 +48,16 @@ void main() {
     expect(chipDistance(200, UnitSystem.imperial), '124 mi');
   });
 
+  test('the Live Update drops the direction once you arrive', () {
+    final far = findNearestSite([site(1, 35.0, -117.0)], 34.0, -117.0)!;
+    final here = findNearestSite([site(1, 34.0, -117.0)], 34.0, -117.0)!;
+    expect(liveUpdateText(far, UnitSystem.metric, ' N').metric, '111 km N');
+    final arrived = liveUpdateText(here, UnitSystem.metric, ' N');
+    expect(arrived.metric, '0.0 km');
+    expect(liveUpdateText(here, UnitSystem.metric, ' ↑').metric, '0.0 km ↑');
+    expect(arrived.checkIn, isTrue);
+  });
+
   test('directionTo prefers travel, then compass, then letters', () {
     // Site to the northeast.
     expect(directionTo(45), 'NE');
