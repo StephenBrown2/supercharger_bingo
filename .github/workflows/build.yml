@@ -140,13 +140,18 @@ jobs:
           nohup npx --yes wrangler@4.166.0 dev --port 8787 > wrangler.log 2>&1 &
           udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
           xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
           # Settings > Safari > Advanced > Web Inspector and Remote Automation.
           xcrun simctl spawn "$udid" defaults write com.apple.WebInspector IsEnabled -bool true
           xcrun simctl spawn "$udid" defaults write com.apple.WebInspector RemoteAutomationEnabled -bool true
           sudo safaridriver --enable
-          nohup safaridriver -p 4444 > safaridriver.log 2>&1 &
           for i in $(seq 60); do curl -fs http://localhost:8787 > /dev/null && break; sleep 2; done
+          # safaridriver attaches to a running Safari far more reliably than it launches one.
+          xcrun simctl openurl "$udid" http://localhost:8787 || true
+          sleep 30
+          nohup safaridriver -p 4444 > safaridriver.log 2>&1 &
+          for i in $(seq 30); do curl -fs http://localhost:4444/status > /dev/null && break; sleep 1; done
       - run: node --test test/ios_safari.test.mjs
       - if: failure()
         uses: actions/upload-artifact@v4

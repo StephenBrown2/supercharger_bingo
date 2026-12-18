@@ -38,6 +38,7 @@ test('first launch, setup, map and reload in iOS Safari', async () => {
     capabilities: { alwaysMatch: {
       browserName: 'safari', platformName: 'iOS',
       'safari:useSimulator': true, 'safari:deviceType': 'iPhone',
+      ...(process.env.SIMULATOR_UDID && { 'safari:deviceUDID': process.env.SIMULATOR_UDID }),
     } },
   });
   const s = `/session/${sessionId}`;
