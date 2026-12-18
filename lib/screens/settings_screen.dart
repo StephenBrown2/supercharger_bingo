@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:geolocator/geolocator.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../database/database.dart';
 import '../services/session.dart';
@@ -738,6 +739,19 @@ class SettingsScreenState extends State<SettingsScreen> {
                     leading: const Icon(Icons.info),
                     title: const Text('Supercharger Bingo'),
                     subtitle: const Text('Version 0.9.2'),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.open_in_new),
+                    title: const Text('Source code on GitHub'),
+                    subtitle: const Text(
+                      'github.com/StephenBrown2/supercharger_bingo',
+                    ),
+                    onTap: () => launchUrl(
+                      Uri.parse(
+                        'https://github.com/StephenBrown2/supercharger_bingo',
+                      ),
+                      mode: LaunchMode.externalApplication,
+                    ),
                   ),
                   ListTile(
                     leading: const Icon(Icons.code),
