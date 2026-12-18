@@ -26,11 +26,12 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter build apk --release --split-per-abi
+      - run: for f in build/app/outputs/flutter-apk/app-*-release.apk; do abi=$(basename "$f" -release.apk); mv "$f" "build/app/outputs/flutter-apk/supercharger_bingo-android-${abi#app-}.apk"; done
       - if: github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: android-apks
-          path: build/app/outputs/flutter-apk/*-release.apk
+          path: build/app/outputs/flutter-apk/supercharger_bingo-*.apk
           retention-days: 14
 
   linux:
@@ -78,11 +79,12 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter build windows --release
+      - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath supercharger_bingo-windows-x64.zip
       - if: github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: windows-x64
-          path: build/windows/x64/runner/Release/
+          path: supercharger_bingo-windows-x64.zip
           retention-days: 14
 
   macos:
@@ -123,3 +125,59 @@ jobs:
           name: ios-unsigned
           path: supercharger_bingo-ios-unsigned.ipa
           retention-days: 14
+
+  ios-safari:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter build web --release --no-web-resources-cdn
+      - name: Serve the web release, boot an iPhone simulator and start safaridriver
+        run: |
+          nohup npx --yes wrangler@4.166.0 dev --port 8787 > wrangler.log 2>&1 &
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
+          sudo safaridriver --enable
+          nohup safaridriver -p 4444 > safaridriver.log 2>&1 &
+          for i in $(seq 60); do curl -fs http://localhost:8787 > /dev/null && break; sleep 2; done
+      - run: node --test test/ios_safari.test.mjs
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-safari-failure
+          path: |
+            build/ios-safari-failure.png
+            wrangler.log
+            safaridriver.log
+          retention-days: 14
+
+  # Rolling pre-release: every green push to main replaces the files on the "edge" release.
+  edge:
+    if: github.event_name == 'push'
+    needs: [android, linux, windows, macos, ios, ios-safari]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: |
+          git tag -f edge
+          git push -f origin edge
+          notes="Built from ${GITHUB_SHA::7} on $(date -u +%F). Replaced on every push to main. The iOS and macOS builds are unsigned."
+          gh release view edge > /dev/null 2>&1 || gh release create edge --prerelease --title Edge --notes "$notes"
+          gh release edit edge --prerelease --notes "$notes"
+          gh release upload edge dist/* --clobber
+          # Drop files the new build no longer makes, such as a deb with an old version number.
+          for asset in $(gh release view edge --json assets --jq '.assets[].name'); do
+            [ -e "dist/$asset" ] || gh release delete-asset edge "$asset" --yes
+          done
