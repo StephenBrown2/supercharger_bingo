@@ -254,21 +254,22 @@ class NotificationService {
 
     // Mobile (Android, iOS): Use workmanager
     if (Platform.isAndroid || Platform.isIOS) {
-      // Cancel existing tasks
-      await Workmanager().cancelByUniqueName(backgroundSyncTask);
-
       // Get interval in minutes from enum
       final intervalMinutes = _pollingIntervalToMinutes(
         settings.pollingInterval,
       );
 
-      // Schedule periodic task
+      // Called on every launch. Replacing the job, or a new one with no
+      // delay, runs it at once in a second engine, repeating the sync the
+      // app is already doing. Update keeps the schedule and changes only
+      // the interval.
       await Workmanager().registerPeriodicTask(
         backgroundSyncTask,
         backgroundSyncTask,
         frequency: Duration(minutes: intervalMinutes),
+        initialDelay: Duration(minutes: intervalMinutes),
         constraints: Constraints(networkType: NetworkType.connected),
-        existingWorkPolicy: ExistingPeriodicWorkPolicy.replace,
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
       );
     }
   }

@@ -63,6 +63,8 @@ class SuperchargerBingoApp extends StatefulWidget {
 class _SuperchargerBingoAppState extends State<SuperchargerBingoApp> {
   bool _hasCompletedSetup = false;
   bool _startTour = false;
+  // Login runs the auth check again; once a launch is enough.
+  Future<void>? _communitySync;
   bool _isLoading = true;
   late final AppearanceController _appearance;
 
@@ -112,7 +114,8 @@ class _SuperchargerBingoAppState extends State<SuperchargerBingoApp> {
 
     // Sync community check-in data (drives the First pin colours). Best-effort
     // and unawaited so the map renders without waiting on the fragile endpoint.
-    final communitySync = SyncService.instance.syncCommunityData();
+    final communitySync = _communitySync ??= SyncService.instance
+        .syncCommunityData();
 
     // Site and First alerts come from supercharge.info, so a device-only
     // sign-in still schedules them. The check-in post itself still waits

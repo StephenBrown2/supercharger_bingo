@@ -179,13 +179,11 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _skipForNow() async {
     setState(() {
       _isLoading = true;
-      _statusMessage = kIsWeb ? 'Loading...' : 'Syncing site data...';
+      _statusMessage = 'Loading...';
     });
 
+    // The app syncs community data itself once it opens.
     try {
-      if (!kIsWeb) {
-        await SyncService.instance.syncSuperchargerCheckinCounts();
-      }
       await DatabaseService.db.updateUserSettings(
         UserSettingsTableCompanion(lastLoginAt: Value(DateTime.now())),
       );
