@@ -194,15 +194,13 @@ jobs:
 
   # Rolling pre-release: every green push to main replaces the files on the "edge" release.
   edge:
-    # GitHub often runs short of macOS runners, so a cancelled Apple job does not block edge;
-    # a failed one still does.
+    # Apple jobs never block edge: GitHub often runs short of macOS runners and reports
+    # the timeout as a failure, indistinguishable from a broken build. Their results
+    # still show in the run, and edge keeps the previous Apple files.
     if: >-
       always() && github.ref == 'refs/heads/main' && github.event_name == 'push'
       && needs.android.result == 'success' && needs.linux.result == 'success'
       && needs.windows.result == 'success'
-      && contains(fromJSON('["success", "cancelled"]'), needs.macos.result)
-      && contains(fromJSON('["success", "cancelled"]'), needs.ios.result)
-      && contains(fromJSON('["success", "cancelled"]'), needs['ios-safari'].result)
     needs: [android, linux, windows, macos, ios, ios-safari]
     runs-on: ubuntu-latest
     permissions:
@@ -222,9 +220,9 @@ jobs:
           git tag -f edge
           git push -f origin edge
           notes="Built from ${GITHUB_SHA::7} on $(date -u +%F). Replaced on every push to main. The iOS and macOS builds are unsigned."
-          [ "$MACOS_RESULT" = success ] || notes="$notes The macOS build is from an earlier commit: no macOS runner was free for this one."
-          [ "$IOS_RESULT" = success ] || notes="$notes The iOS build is from an earlier commit: no macOS runner was free for this one."
-          [ "$SAFARI_RESULT" = success ] || notes="$notes The iOS Safari test did not run for this commit."
+          [ "$MACOS_RESULT" = success ] || notes="$notes The macOS build is from an earlier commit: it did not finish for this one."
+          [ "$IOS_RESULT" = success ] || notes="$notes The iOS build is from an earlier commit: it did not finish for this one."
+          [ "$SAFARI_RESULT" = success ] || notes="$notes The iOS Safari test did not pass or did not run for this commit."
           gh release view edge > /dev/null 2>&1 || gh release create edge --prerelease --title Edge --notes "$notes"
           gh release edit edge --prerelease --notes "$notes"
           gh release upload edge dist/* --clobber
