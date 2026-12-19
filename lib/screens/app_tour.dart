@@ -117,31 +117,31 @@ const _copy = <TourStep, (IconData, String, String)>{
   TourStep.map: (
     Icons.map,
     'Map',
-    'Every Supercharger you have not visited yet is a pin. Tap one for '
-        'stalls, directions and Check In.',
+    'Pins show the Superchargers you haven\'t visited yet. Tap one for '
+        'stalls, directions, and Check In.',
   ),
   TourStep.filters: (
     Icons.filter_list,
     'Filters',
     'Choose the sites to show: Tesla or other EVs, sites under '
-        'construction, the ones you have visited, or all. The other menu '
-        'picks a charger type.',
+        'construction, the ones you have visited, or all. Use the other menu '
+        'to pick a charger type.',
   ),
   TourStep.legend: (
     Icons.palette_outlined,
     'Pin colors',
-    'A green ring is a First up for grabs: nobody has checked in there yet. '
-        'A blue clock means someone did today; check in before local '
+    'A green ring marks a First that nobody has claimed yet. A blue clock '
+        'means someone checked in first today, so check in before local '
         'midnight to share the First.',
   ),
   TourStep.locate: (
     Icons.my_location,
     'Your location',
     kIsWeb
-        ? 'Location centers the map on you and loads the Superchargers around '
-              'you, only while this page is open.'
-        : 'Location centers the map on you, loads the Superchargers around '
-              'you, and finds the site you are at when you check in.',
+        ? 'Location centers the map on you and loads nearby Superchargers. It '
+              'only works while this page is open.'
+        : 'Location centers the map on you, loads nearby Superchargers, and '
+              'finds the site you\'re at when you check in.',
   ),
   TourStep.checkin: (
     Icons.bolt,
@@ -151,43 +151,42 @@ const _copy = <TourStep, (IconData, String, String)>{
   TourStep.nearby: (
     Icons.list,
     'Sites near you',
-    'Nearest first, so logging a visit takes one tap. Sites where you could '
+    'Nearest first, so you can log a visit in one tap. Sites where you could '
         'still claim a First are marked, and search finds any site by name.',
   ),
   TourStep.visits: (
     Icons.place,
     'Visits',
-    'Every check-in lands here, newest first, with the visits you import '
-        'from supercharging.life. One not sent yet shows as Pending. Delete '
-        'one you made by mistake.',
+    'Your check-ins land here, newest first, synced with supercharging.life. '
+        'Unsent ones show as Pending, and you can delete any made by mistake.',
   ),
   TourStep.settings: (
     Icons.settings,
     'Settings',
-    'Alerts, radiuses, vehicles and the layout. The next cards point out '
-        'a few.',
+    'Adjust alerts, radius settings, vehicles, and layout. The next cards '
+        'point out a few.',
   ),
   TourStep.appearance: (
     Icons.palette_outlined,
     'Theme and units',
-    'Light, dark, or your wallpaper\'s colors. The units follow where you '
-        'are; tap Distance Units to change them.',
+    'Pick light, dark, or your wallpaper\'s colors. The units follow where '
+        'you are, and tapping Distance Units changes them.',
   ),
   TourStep.alerts: (
     Icons.notifications,
     'Alerts',
     kIsWeb
         ? 'Hear about new Superchargers and Firsts near you. In a browser, '
-              'alerts show only while this page is open.'
+              'alerts only show while this page is open.'
         : 'Hear about new Superchargers and Firsts near you. The app checks '
               'in the background.',
   ),
   TourStep.liveUpdate: (
     Icons.near_me,
     'Nearest unvisited site',
-    'While you drive, a Live Update shows how far away the nearest site you '
-        'have not visited is, and which way. When you arrive, it offers '
-        'Check In. It runs until you swipe the app away in Recents.',
+    'While you drive, a Live Update shows the distance and direction to the '
+        'nearest unvisited site and offers Check In when you arrive. It runs '
+        'until you swipe the app away in Recents.',
   ),
 };
 
@@ -294,11 +293,11 @@ class _TourCard extends StatelessWidget {
                 null,
               ),
               LocationPermission.deniedForever when kIsWeb => (
-                'Blocked. Change it in your browser settings',
+                'Blocked. Allow it in your browser settings',
                 null,
               ),
               LocationPermission.deniedForever => (
-                'Blocked. Change it in Settings',
+                'Blocked. Allow it in Settings',
                 'Open settings',
               ),
               // A browser request that timed out without an answer.
@@ -334,7 +333,7 @@ class _TourCard extends StatelessWidget {
                 null,
               ),
               false when asked => (
-                'Notifications are off. Change it in Settings',
+                'Notifications are off. Turn them on in Settings',
                 null,
               ),
               _ => ('Not allowed yet', 'Allow notifications'),
@@ -345,10 +344,10 @@ class _TourCard extends StatelessWidget {
         _AccessRow(
           icon: Icons.location_on,
           why: defaultTargetPlatform == TargetPlatform.android
-              ? 'They follow you when location is allowed all the time. '
-                    'On the next screen, choose "Allow all the time", then go '
-                    'back to return to the tour.'
-              : 'They follow you when location is allowed all the time.',
+              ? 'Alerts follow you when you allow location all the time. On the '
+                    'next screen, choose "Allow all the time", then go back to the '
+                    'tour.'
+              : 'Alerts follow you when you allow location all the time.',
           read: (asked) async => switch (await Geolocator.checkPermission()) {
             LocationPermission.always => ('Allowed all the time', null),
             LocationPermission.whileInUse => (
