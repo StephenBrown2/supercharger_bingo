@@ -25,9 +25,19 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Finds the Superchargers near you for check-ins and alerts.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Alerts you about new and First-eligible Superchargers near you while the app is closed.</string>
+	<string>Alerts you about new and First-eligible Superchargers near you, and when you arrive at one you have not visited, while the app is closed.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.superchargerbingo.backgroundSync</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

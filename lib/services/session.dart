@@ -16,7 +16,10 @@ class Session extends ChangeNotifier {
   Session._();
 
   static final instance = Session._();
-  static const _storage = FlutterSecureStorage();
+  static const _storage = FlutterSecureStorage(
+    // The data protection keychain on macOS needs a provisioning profile.
+    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+  );
   static const _key = 'sclsession';
 
   Future<SessionCredential?> current() async {

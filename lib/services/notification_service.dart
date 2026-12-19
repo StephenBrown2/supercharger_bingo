@@ -73,6 +73,7 @@ class NotificationService {
     const initSettings = InitializationSettings(
       android: androidSettings,
       iOS: iosSettings,
+      macOS: iosSettings,
       linux: linuxSettings,
       web: WebInitializationSettings(),
     );
@@ -149,11 +150,13 @@ class NotificationService {
 
   /// Handle notification tap
   /// Alerts carry `site:<id>` as their payload. The Navigate action sends
-  /// that site to a navigation app instead of opening it on the map.
+  /// that site to a navigation app instead of opening it on the map. iOS
+  /// arrival alerts carry `checkin:<id>` and start a check-in there.
   void _onNotificationTapped(NotificationResponse response) {
     final payload = response.payload ?? '';
-    if (!payload.startsWith('site:')) return;
-    final siteId = int.tryParse(payload.substring(5));
+    final checkIn = payload.startsWith('checkin:');
+    if (!checkIn && !payload.startsWith('site:')) return;
+    final siteId = int.tryParse(payload.substring(payload.indexOf(':') + 1));
     if (response.actionId == navigateActionId && siteId != null) {
       DatabaseService.db.getSiteBySiteId(siteId).then((site) {
         if (site != null) navigateToSite(site);
@@ -161,7 +164,7 @@ class NotificationService {
       return;
     }
     if (siteId == null) return;
-    openSiteRequest.value = (siteId: siteId, checkIn: false);
+    openSiteRequest.value = (siteId: siteId, checkIn: checkIn);
   }
 
   WebFlutterLocalNotificationsPlugin? get _web => _notifications
@@ -208,6 +211,14 @@ class NotificationService {
           ?.checkPermissions();
       return options?.isEnabled ?? false;
     }
+    if (Platform.isMacOS) {
+      final options = await _notifications
+          .resolvePlatformSpecificImplementation<
+            MacOSFlutterLocalNotificationsPlugin
+          >()
+          ?.checkPermissions();
+      return options?.isEnabled ?? false;
+    }
     return true;
   }
 
@@ -239,6 +250,15 @@ class NotificationService {
             AndroidFlutterLocalNotificationsPlugin
           >();
       return await androidPlugin?.requestNotificationsPermission() ?? false;
+    }
+
+    if (Platform.isMacOS) {
+      return await _notifications
+              .resolvePlatformSpecificImplementation<
+                MacOSFlutterLocalNotificationsPlugin
+              >()
+              ?.requestPermissions(alert: true, badge: true, sound: true) ??
+          false;
     }
 
     return true;
@@ -665,7 +685,9 @@ void backgroundSyncCallback() {
           longitude: fix?.longitude ?? saved.lastLongitude,
         );
         await SyncService.instance.syncCommunityData();
-        await CheckinOutbox.instance.sendDue(reason: 'android-background');
+        await CheckinOutbox.instance.sendDue(
+          reason: Platform.isIOS ? 'ios-background' : 'android-background',
+        );
         await NotificationService.instance.deliverBackgroundAlerts();
 
         return true;

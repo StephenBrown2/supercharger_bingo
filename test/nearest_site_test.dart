@@ -38,6 +38,19 @@ void main() {
     expect(findNearestSite([], 0, 0), isNull);
   });
 
+  test('geofenceCandidates keeps the nearest, nearest first', () {
+    final sites = [
+      site(1, 36.0, -117.0),
+      site(2, 34.1, -117.0),
+      site(3, 35.0, -117.0),
+    ];
+    expect(
+      geofenceCandidates(sites, 34.0, -117.0, count: 2).map((s) => s.siteId),
+      [2, 3],
+    );
+    expect(geofenceCandidates([], 0, 0), isEmpty);
+  });
+
   test('compassPoint and chipDistance', () {
     expect(compassPoint(-90), 'W');
     expect(compassPoint(-170), 'S');

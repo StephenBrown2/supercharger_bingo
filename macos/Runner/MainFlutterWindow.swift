@@ -9,6 +9,8 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    // Closing hides the window so the Dock can bring it back.
+    self.isReleasedWhenClosed = false
 
     super.awakeFromNib()
   }

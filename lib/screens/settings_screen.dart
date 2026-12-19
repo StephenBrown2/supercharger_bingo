@@ -253,6 +253,7 @@ class SettingsScreenState extends State<SettingsScreen> {
   LocationPermission? _locationAccess;
 
   bool get _isPhone => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+  bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
   Future<void> _loadLocationAccess() async {
     if (!_isPhone) return;
@@ -325,13 +326,20 @@ class SettingsScreenState extends State<SettingsScreen> {
       final notifications = await NotificationService.instance
           .requestPermissions();
       await LocationService.instance.requestForegroundAccess();
-      final location = await LocationService.instance.checkPermission();
+      // iOS watches arrivals while the app is closed, which needs Always.
+      final location = _isIOS
+          ? await LocationService.instance.requestBackgroundAccess() ==
+                LocationPermission.always
+          : await LocationService.instance.checkPermission();
       if (!mounted) return;
       if (!notifications || !location) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Allow notifications and location to show the nearest site',
+              _isIOS
+                  ? 'Allow notifications and location all the time for '
+                        'arrival alerts'
+                  : 'Allow notifications and location to show the nearest site',
             ),
           ),
         );
@@ -519,15 +527,20 @@ class SettingsScreenState extends State<SettingsScreen> {
                           : _ensureAlertPermissions,
                     ),
                   if (!kIsWeb &&
-                      defaultTargetPlatform == TargetPlatform.android) ...[
+                      (defaultTargetPlatform == TargetPlatform.android ||
+                          _isIOS)) ...[
                     tourTarget(
                       context,
                       TourStep.liveUpdate,
                       SwitchListTile(
                         secondary: const Icon(Icons.near_me),
-                        title: const Text('Nearest Unvisited Site'),
-                        subtitle: const Text(
-                          'Live distance while the app runs',
+                        title: Text(
+                          _isIOS ? 'Arrival Alerts' : 'Nearest Unvisited Site',
+                        ),
+                        subtitle: Text(
+                          _isIOS
+                              ? 'Alert when you reach an unvisited site'
+                              : 'Live distance while the app runs',
                         ),
                         value: _settings?.nearestSiteLiveUpdate ?? false,
                         onChanged: setNearestSiteLiveUpdate,
@@ -549,24 +562,25 @@ class SettingsScreenState extends State<SettingsScreen> {
                             }
                           : null,
                     ),
-                    SwitchListTile(
-                      secondary: const Icon(Icons.explore),
-                      title: const Text('Show Direction'),
-                      subtitle: const Text(
-                        'Arrow while driving or with the phone flat, '
-                        'otherwise compass letters',
+                    if (!_isIOS)
+                      SwitchListTile(
+                        secondary: const Icon(Icons.explore),
+                        title: const Text('Show Direction'),
+                        subtitle: const Text(
+                          'Arrow while driving or with the phone flat, '
+                          'otherwise compass letters',
+                        ),
+                        value: _settings?.nearestSiteShowDirection ?? true,
+                        onChanged: _settings?.nearestSiteLiveUpdate == true
+                            ? (value) {
+                                setState(
+                                  () => _settings?.nearestSiteShowDirection =
+                                      value,
+                                );
+                                _saveSettings();
+                              }
+                            : null,
                       ),
-                      value: _settings?.nearestSiteShowDirection ?? true,
-                      onChanged: _settings?.nearestSiteLiveUpdate == true
-                          ? (value) {
-                              setState(
-                                () =>
-                                    _settings?.nearestSiteShowDirection = value,
-                              );
-                              _saveSettings();
-                            }
-                          : null,
-                    ),
                   ],
                   const Divider(),
 

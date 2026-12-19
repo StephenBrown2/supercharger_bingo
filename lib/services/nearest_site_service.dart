@@ -133,6 +133,7 @@ class NearestSiteService {
   NearestSiteService._();
 
   static const _service = MethodChannel('supercharger_bingo/nearest_site');
+  static const _geofences = MethodChannel('supercharger_bingo/geofences');
   final _plugin = FlutterLocalNotificationsPlugin();
 
   bool get _supported => !kIsWeb && Platform.isAndroid;
@@ -141,6 +142,11 @@ class NearestSiteService {
   /// The foreground app and background worker both send through this port.
   static void checkinConfirmed() {
     if (kIsWeb) return;
+    if (Platform.isIOS) {
+      // The background engine has no geofence channel, so it only throws there.
+      DatabaseService.db.getUserSettings().then(instance.sync).ignore();
+      return;
+    }
     IsolateNameServer.lookupPortByName(_refreshPortName)?.send(null);
   }
 
@@ -173,6 +179,7 @@ class NearestSiteService {
   Future<void> _queue = Future.value();
 
   Future<void> _sync(UserSettingsTableData settings) async {
+    if (!kIsWeb && Platform.isIOS) return _syncGeofences(settings);
     if (!_supported) return;
     if (!settings.nearestSiteLiveUpdate ||
         !await LocationService.instance.checkPermission()) {
@@ -203,6 +210,59 @@ class NearestSiteService {
           '${settings.unitSystem.name}',
     });
   }
+
+  /// iOS stand-in for the Live Update: arrival alerts at the nearest
+  /// unvisited sites, watched by iOS itself (SiteGeofences in AppDelegate).
+  /// They need location all the time. An empty list turns them off.
+  Future<void> _syncGeofences(UserSettingsTableData settings) async {
+    final fix = LocationService.instance.cachedPosition;
+    final lat = fix?.latitude ?? settings.lastLatitude;
+    final lng = fix?.longitude ?? settings.lastLongitude;
+    final on =
+        settings.nearestSiteLiveUpdate &&
+        lat != null &&
+        lng != null &&
+        await Geolocator.checkPermission() == LocationPermission.always;
+    final sites = on
+        ? geofenceCandidates(
+            await DatabaseService.db.unvisitedSites(
+              includeConstruction: settings.nearestSiteIncludeConstruction,
+            ),
+            lat,
+            lng,
+          )
+        : const <Site>[];
+    await _geofences.invokeMethod<void>('set', {
+      'lat': lat,
+      'lng': lng,
+      'sites': [
+        for (final site in sites)
+          {
+            'id': site.siteId,
+            'name': site.name,
+            'lat': site.latitude,
+            'lng': site.longitude,
+          },
+      ],
+    });
+  }
+}
+
+/// The [count] sites nearest the user, nearest first. iOS watches 19 at a
+/// time and picks again from these as the user moves.
+/// shortcut: a fixed list, refreshed when the app opens or a check-in
+/// lands; on a long trip with the app closed, sites beyond it are missed.
+List<Site> geofenceCandidates(
+  List<Site> sites,
+  double lat,
+  double lng, {
+  int count = 100,
+}) {
+  final byDistance = [
+    for (final site in sites)
+      (site, distanceKm(lat, lng, site.latitude, site.longitude)),
+  ]..sort((a, b) => a.$2.compareTo(b.$2));
+  return [for (final (site, _) in byDistance.take(count)) site];
 }
 
 /// Entry point for NearestSiteEngineService's engine. It reads the settings
