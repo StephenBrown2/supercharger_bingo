@@ -139,7 +139,7 @@ jobs:
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
-      # shortcut: unsigned build proves iOS compiles; add signing secrets and `flutter build ipa` for TestFlight.
+      # Unsigned build proves iOS compiles; the testflight job signs and uploads on tags.
       - run: flutter build ios --release --no-codesign
       - run: |
           mkdir Payload
@@ -151,6 +151,37 @@ jobs:
           name: ios-unsigned
           path: supercharger_bingo-ios-unsigned.ipa
           retention-days: 14
+
+  # Off until the repository variable APPLE_TEAM_ID is set. Also needs the secrets ASC_KEY_ID,
+  # ASC_ISSUER_ID and ASC_KEY_P8 (base64 of an App Store Connect Admin team key, so Xcode can
+  # create the cloud-managed distribution certificate and profile).
+  testflight:
+    if: startsWith(github.ref, 'refs/tags/v') && vars.APPLE_TEAM_ID != ''
+    needs: ios
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      # TestFlight rejects a build number it has seen before.
+      - run: flutter build ios --release --config-only --build-number=${{ github.run_number }}
+      - name: Archive, sign and upload to TestFlight
+        env:
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          echo "$KEY_P8" | base64 -d > "$RUNNER_TEMP/asc.p8"
+          auth=(-allowProvisioningUpdates
+                -authenticationKeyPath "$RUNNER_TEMP/asc.p8"
+                -authenticationKeyID "${{ secrets.ASC_KEY_ID }}"
+                -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}")
+          xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
+            -archivePath build/Runner.xcarchive archive "${auth[@]}" \
+            DEVELOPMENT_TEAM="${{ vars.APPLE_TEAM_ID }}"
+          # destination=upload in the plist sends the export straight to App Store Connect.
+          xcodebuild -exportArchive -archivePath build/Runner.xcarchive \
+            -exportOptionsPlist ios/ExportOptions.plist -exportPath build/ipa "${auth[@]}"
 
   ios-safari:
     runs-on: macos-latest
