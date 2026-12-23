@@ -61,21 +61,34 @@ class NotificationService {
 
     // Initialize local notifications
     const androidSettings = AndroidInitializationSettings('ic_stat_bolt');
-    const iosSettings = DarwinInitializationSettings(
+    final iosSettings = DarwinInitializationSettings(
       requestAlertPermission: true,
       requestBadgePermission: true,
       requestSoundPermission: true,
+      // iOS takes an alert's buttons from a category registered up front.
+      notificationCategories: [
+        DarwinNotificationCategory(
+          firstEligibleChannelId,
+          actions: [
+            DarwinNotificationAction.plain(
+              navigateActionId,
+              'Navigate',
+              options: {DarwinNotificationActionOption.foreground},
+            ),
+          ],
+        ),
+      ],
     );
     const linuxSettings = LinuxInitializationSettings(
       defaultActionName: 'Open notification',
     );
 
-    const initSettings = InitializationSettings(
+    final initSettings = InitializationSettings(
       android: androidSettings,
       iOS: iosSettings,
       macOS: iosSettings,
       linux: linuxSettings,
-      web: WebInitializationSettings(),
+      web: const WebInitializationSettings(),
     );
 
     await _notifications.initialize(
@@ -656,6 +669,7 @@ class NotificationService {
           presentAlert: true,
           presentBadge: true,
           presentSound: !silent,
+          categoryIdentifier: firstEligibleChannelId,
         ),
       ),
       payload: 'site:${site.siteId}',

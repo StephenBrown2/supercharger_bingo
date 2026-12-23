@@ -7,8 +7,8 @@ import '../database/database.dart';
 
 const _channel = MethodChannel('supercharger_bingo/navigate');
 
-/// Only Android has the native side so far.
-bool get canNavigateToSite => !kIsWeb && Platform.isAndroid;
+/// Android and iOS have the native side (MainActivity, AppDelegate).
+bool get canNavigateToSite => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
 /// Open [site] in a navigation app (Google Maps, Waze, Tesla, ...).
 /// False when no installed app can take it.

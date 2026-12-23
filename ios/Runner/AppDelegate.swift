@@ -1,5 +1,6 @@
 import CoreLocation
 import Flutter
+import MapKit
 import UIKit
 import UserNotifications
 import workmanager_apple
@@ -34,9 +35,81 @@ import workmanager_apple
           lat: args["lat"] as? Double, lng: args["lng"] as? Double)
         result(nil)
       }
+      FlutterMethodChannel(
+        name: "supercharger_bingo/navigate", binaryMessenger: controller.binaryMessenger
+      ).setMethodCallHandler { [weak controller] call, result in
+        guard call.method == "navigate", let controller,
+          let args = call.arguments as? [String: Any],
+          let lat = args["latitude"] as? Double, let lng = args["longitude"] as? Double
+        else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        navigate(
+          to: CLLocationCoordinate2D(latitude: lat, longitude: lng),
+          label: args["label"] as? String, from: controller, result: result)
+      }
     }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
+}
+
+/// iOS has no app picker for a place like Android's geo: link, so this offers
+/// Apple Maps and whichever of Google Maps, Waze and Tesla is installed. Other
+/// apps need their scheme here and in LSApplicationQueriesSchemes in Info.plist.
+@MainActor private func navigate(
+  to place: CLLocationCoordinate2D, label: String?, from controller: UIViewController,
+  result: @escaping FlutterResult
+) {
+  let openAppleMaps = {
+    let item = MKMapItem(placemark: MKPlacemark(coordinate: place))
+    item.name = label
+    result(
+      item.openInMaps(launchOptions: [
+        MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving
+      ]))
+  }
+  let at = "\(place.latitude),\(place.longitude)"
+  let others = [
+    ("Google Maps", "comgooglemaps://?daddr=\(at)&directionsmode=driving"),
+    ("Waze", "waze://?ll=\(at)&navigate=yes"),
+  ].compactMap { name, link in URL(string: link).map { (name, $0) } }
+    .filter { UIApplication.shared.canOpenURL($0.1) }
+  let hasTesla = URL(string: "tesla://").map(UIApplication.shared.canOpenURL) ?? false
+  if others.isEmpty && !hasTesla { return openAppleMaps() }
+
+  var front = controller
+  while let next = front.presentedViewController { front = next }
+  let top = front
+  // An alert, not an action sheet: a sheet needs an anchor on iPad.
+  let picker = UIAlertController(title: "Navigate with", message: label, preferredStyle: .alert)
+  picker.addAction(UIAlertAction(title: "Apple Maps", style: .default) { _ in openAppleMaps() })
+  for (name, url) in others {
+    picker.addAction(
+      UIAlertAction(title: name, style: .default) { _ in
+        UIApplication.shared.open(url) { result($0) }
+      })
+  }
+  if hasTesla {
+    // Tesla has no link that takes a destination, only its share extension,
+    // so the user picks Tesla in the share sheet.
+    // shortcut: neither the scheme nor this text (the one
+    // capacitor-launch-navigator sends) has been tried with a real Tesla.
+    picker.addAction(
+      UIAlertAction(title: "Send to Tesla…", style: .default) { _ in
+        let text = "\(label ?? "Supercharger")\n\nhttps://maps.google.com/?q=\(at)"
+        let share = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        share.popoverPresentationController?.sourceView = top.view
+        share.popoverPresentationController?.sourceRect = CGRect(
+          x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
+        share.popoverPresentationController?.permittedArrowDirections = []
+        share.completionWithItemsHandler = { _, _, _, _ in result(true) }
+        top.present(share, animated: true)
+      })
+  }
+  // Cancelling is not a failure, so Dart shows no message.
+  picker.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in result(true) })
+  top.present(picker, animated: true)
 }
 
 /// Arrival alerts: iOS watches circles around the nearest unvisited sites and
