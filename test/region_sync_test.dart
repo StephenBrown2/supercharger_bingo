@@ -262,6 +262,26 @@ void main() {
     },
   );
 
+  test('a failed download is explained without library text', () {
+    final request = RequestOptions();
+    expect(
+      failureText(
+        DioException.connectionError(requestOptions: request, reason: 'x'),
+      ),
+      'Could not reach the server. Check your connection',
+    );
+    expect(
+      failureText(
+        DioException.badResponse(
+          statusCode: 500,
+          requestOptions: request,
+          response: Response(requestOptions: request, statusCode: 500),
+        ),
+      ),
+      'The server sent an error',
+    );
+  });
+
   test('a sync started during another one shares its failure', () async {
     var requests = 0;
     final dio = Dio()

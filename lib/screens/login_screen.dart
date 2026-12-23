@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../database/database.dart';
+import '../services/api_service.dart';
 import '../services/session.dart';
 import '../services/database_service.dart';
 import '../services/sync_service.dart';
@@ -163,7 +164,11 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       if (messenger.mounted) {
         messenger.showSnackBar(
-          SnackBar(content: Text('Import failed: $e. Try again in Settings.')),
+          SnackBar(
+            content: Text(
+              'Import failed: ${failureText(e)}. Try again in Settings.',
+            ),
+          ),
         );
       }
     } finally {

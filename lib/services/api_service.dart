@@ -14,6 +14,14 @@ import 'life_time.dart';
 import 'write_result.dart';
 import 'timezone_service.dart';
 
+/// What to tell the user when a download fails.
+String failureText(Object error) => switch (error) {
+  DioException(response: null) =>
+    'Could not reach the server. Check your connection',
+  DioException() => 'The server sent an error',
+  _ => '$error',
+};
+
 /// API service for supercharge.info and supercharging.life
 class ApiService {
   static ApiService? _instance;

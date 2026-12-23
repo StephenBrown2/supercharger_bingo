@@ -9,6 +9,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../database/database.dart';
+import '../services/api_service.dart';
 import '../services/session.dart';
 import '../services/checkin_log.dart';
 import '../services/checkin_outbox.dart';
@@ -1181,7 +1182,9 @@ class SettingsScreenState extends State<SettingsScreen> {
       }
     } catch (e) {
       if (mounted) {
-        messenger.showSnackBar(SnackBar(content: Text('Sync failed: $e')));
+        messenger.showSnackBar(
+          SnackBar(content: Text('Sync failed: ${failureText(e)}')),
+        );
       }
     } finally {
       if (mounted) {
@@ -1203,7 +1206,9 @@ class SettingsScreenState extends State<SettingsScreen> {
       }
     } catch (e) {
       if (mounted) {
-        messenger.showSnackBar(SnackBar(content: Text('Sync failed: $e')));
+        messenger.showSnackBar(
+          SnackBar(content: Text('Sync failed: ${failureText(e)}')),
+        );
       }
     } finally {
       if (mounted) {
@@ -1235,7 +1240,9 @@ class SettingsScreenState extends State<SettingsScreen> {
       }
     } catch (e) {
       if (mounted) {
-        messenger.showSnackBar(SnackBar(content: Text('Sync failed: $e')));
+        messenger.showSnackBar(
+          SnackBar(content: Text('Sync failed: ${failureText(e)}')),
+        );
       }
     } finally {
       if (mounted) {
@@ -1338,7 +1345,7 @@ class SettingsScreenState extends State<SettingsScreen> {
               } catch (e) {
                 if (mounted) {
                   messenger.showSnackBar(
-                    SnackBar(content: Text('Reset failed: $e')),
+                    SnackBar(content: Text('Reset failed: ${failureText(e)}')),
                   );
                 }
               } finally {
