@@ -27,6 +27,37 @@ test('browser setup requests foreground location', async () => {
   }
 });
 
+// Needs a hardware GPU to mean anything: without one the app skips Mapigrade.
+test('the GPU map draws at a fractional page size', async () => {
+  const browser = await chromium.launch({
+    args: ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'],
+  });
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 411, height: 789 }, deviceScaleFactor: 2.625,
+    });
+    await context.addInitScript(() => {
+      for (const [side, value] of [['width', 411.43], ['height', 789.33]]) {
+        Object.defineProperty(visualViewport, side, { get: () => value });
+      }
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10000);
+    const errors = [];
+    page.on('console', message => {
+      if (message.text().startsWith('Mapigrade:')) errors.push(message.text());
+    });
+    await page.goto(baseURL);
+    await page.locator('flt-semantics-placeholder').evaluate(el => el.click());
+    await page.getByRole('button', { name: 'Continue locally', exact: true }).evaluate(el => el.click());
+    await page.getByText('1 of 10', { exact: true }).waitFor();
+    await page.waitForTimeout(5000);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
 for (const [width, height, deviceScaleFactor] of profiles) {
   test(`local browser flows at ${width}x${height}, DPR ${deviceScaleFactor}`, async () => {
     const browser = await chromium.launch();

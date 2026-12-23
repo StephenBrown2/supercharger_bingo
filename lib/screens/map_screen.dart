@@ -431,7 +431,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   size.width * 0.25,
                   size.height * 0.40,
                 );
-                return FlutterMap(
+                final map = FlutterMap(
                   mapController: _mapController,
                   options: MapOptions(
                     initialCenter: _getInitialCenter(),
@@ -480,6 +480,19 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                       ],
                     ),
                   ],
+                );
+                if (!kIsWeb) return map;
+                // Mapigrade 1.0.5 draws nothing at a fractional size, such as
+                // the 411.43 px width of many phones, so round up.
+                final width = size.width.ceilToDouble();
+                final height = size.height.ceilToDouble();
+                return OverflowBox(
+                  alignment: Alignment.topLeft,
+                  minWidth: width,
+                  maxWidth: width,
+                  minHeight: height,
+                  maxHeight: height,
+                  child: map,
                 );
               },
             ),
