@@ -341,8 +341,11 @@ class _TourCard extends StatelessWidget {
             switch (await NotificationService.instance.notificationsAllowed()) {
               true => ('Notifications allowed', null),
               false when kIsWeb => (
-                'Notifications are off. On iPhone, add this page to the '
-                    'Home Screen first',
+                defaultTargetPlatform == TargetPlatform.iOS
+                    ? 'Notifications are off. On iPhone, add this page to the '
+                          'Home Screen first'
+                    : 'Notifications are off. Allow them for this site in '
+                          'your browser settings',
                 null,
               ),
               false when asked => (
