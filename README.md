@@ -7,6 +7,7 @@ A fast, cross-platform check-in app for tracking Tesla Supercharger visits. Buil
 - **Interactive Map**: Browse thousands of Tesla Supercharger locations worldwide with filtering by status (open, construction, planned) and visit history
 - **Quick Check-in**: Find and check in to nearby Superchargers with a single tap
 - **First Visit Tracking**: See which locations are eligible for first check-ins (no previous community visits)
+- **Nearest Unvisited Site**: While you drive, an Android Live Update or iOS Live Activity (iOS 16.2+) shows the distance and direction, with Navigate and Check In
 - **Offline Support**: Local SQLite database syncs with supercharging.life API when connected
 - **Smart Location**: Automatic fallback from GPS to IP-based geolocation on desktop platforms
 - **Real-time Updates**: Live location marker with heading and accuracy indicators

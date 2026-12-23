@@ -123,45 +123,58 @@ liveUpdateText(NearestSite nearest, UnitSystem units, String direction) {
   );
 }
 
-/// Starts and stops the Android Live Update showing the nearest unvisited
-/// site. The work runs in NearestSiteEngineService, a location foreground
-/// service with its own Flutter engine running [nearestSiteMain], so it keeps
-/// updating after Back closes the app. Swiping the app away stops it
-/// (stopWithTask).
+/// Starts and stops the Live Update showing the nearest unvisited site: an
+/// Android notification, or an iOS Live Activity. [_LiveUpdate] fills in both.
+///
+/// Android runs it in NearestSiteEngineService, a location foreground service
+/// with its own Flutter engine running [nearestSiteMain], so it keeps
+/// updating after Back closes the app. iOS keeps this engine running in the
+/// background (NearestSiteLiveActivity). Swiping the app away stops both.
 class NearestSiteService {
   static final NearestSiteService instance = NearestSiteService._();
   NearestSiteService._();
 
   static const _service = MethodChannel('supercharger_bingo/nearest_site');
-  static const _geofences = MethodChannel('supercharger_bingo/geofences');
   final _plugin = FlutterLocalNotificationsPlugin();
 
-  bool get _supported => !kIsWeb && Platform.isAndroid;
+  /// The iOS update, which lives in this engine once it was turned on.
+  _LiveUpdate? _update;
 
-  /// Signal the running engine after the outbox commits a confirmation.
-  /// The foreground app and background worker both send through this port.
-  static void checkinConfirmed() {
+  bool get _supported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
+  /// Signal the running update after the outbox commits a confirmation or new
+  /// sites arrive. The foreground app and background worker both send
+  /// through this port.
+  static void dataChanged() {
     if (kIsWeb) return;
-    if (Platform.isIOS) {
-      // The background engine has no geofence channel, so it only throws there.
-      DatabaseService.db.getUserSettings().then(instance.sync).ignore();
-      return;
-    }
     IsolateNameServer.lookupPortByName(_refreshPortName)?.send(null);
   }
 
-  /// Whether the Live Update service is showing now.
+  /// Whether the Live Update outlives Back closing the app. iOS has no Back.
   Future<bool> isRunning() async =>
-      _supported && await _service.invokeMethod<bool>('isRunning') == true;
+      !kIsWeb &&
+      Platform.isAndroid &&
+      await _service.invokeMethod<bool>('isRunning') == true;
 
-  /// Route Live Update taps to the map. Call once at startup.
-  Future<void> listenForTaps() async {
+  /// Whether iOS can show the Live Activity: from 16.2, unless the user
+  /// turned Live Activities off. Null elsewhere.
+  Future<bool?> liveActivitiesEnabled() async => !kIsWeb && Platform.isIOS
+      ? await _service.invokeMethod<bool>('liveActivitiesEnabled')
+      : null;
+
+  /// Route Live Update taps to the map, and on iOS data changes to this
+  /// engine. Call once at startup.
+  Future<void> listen() async {
     if (!_supported) return;
+    if (Platform.isIOS) {
+      _onDataChanged(_resync);
+    }
     void open(Object? request) {
       if (request is! Map) return;
-      NotificationService.instance.openSiteRequest.value = (
-        siteId: request['siteId'] as int,
+      NotificationService.instance.openSite(
+        request['siteId'] as int,
         checkIn: request['checkIn'] == true,
+        navigate: request['navigate'] == true,
       );
     }
 
@@ -173,18 +186,30 @@ class NearestSiteService {
 
   /// Start, restart, or stop to match [settings]. Safe to call after any
   /// settings save. Call from the foreground: Android only lets a location
-  /// service start while the app is visible.
+  /// service start while the app is visible, and iOS a Live Activity.
   Future<void> sync(UserSettingsTableData settings) =>
-      _queue = _queue.then((_) => _sync(settings));
+      // One failure must not stop later calls.
+      _queue = _queue.catchError((_) {}).then((_) => _sync(settings));
   Future<void> _queue = Future.value();
 
+  Future<void> _resync() async =>
+      sync(await DatabaseService.db.getUserSettings());
+
   Future<void> _sync(UserSettingsTableData settings) async {
-    if (!kIsWeb && Platform.isIOS) return _syncGeofences(settings);
     if (!_supported) return;
+    if (Platform.isIOS) await _syncArrivalAlerts(settings);
+    // iOS starts it itself once location is allowed.
     if (!settings.nearestSiteLiveUpdate ||
-        !await LocationService.instance.checkPermission()) {
+        Platform.isAndroid &&
+            !await LocationService.instance.checkPermission()) {
       await _service.invokeMethod<void>('stop');
       return;
+    }
+    if (Platform.isIOS) {
+      // Listens before the first fix arrives.
+      final update = _update ??= _LiveUpdate(settings);
+      await _service.invokeMethod<void>('start');
+      return update.apply(settings);
     }
     await _plugin
         .resolvePlatformSpecificImplementation<
@@ -211,19 +236,17 @@ class NearestSiteService {
     });
   }
 
-  /// iOS stand-in for the Live Update: arrival alerts at the nearest
-  /// unvisited sites, watched by iOS itself (SiteGeofences in AppDelegate).
-  /// They need location all the time. An empty list turns them off.
-  Future<void> _syncGeofences(UserSettingsTableData settings) async {
-    final fix = LocationService.instance.cachedPosition;
+  /// iOS only: alerts on reaching an unvisited site, which also work with the
+  /// app closed. iOS watches the sites itself (SiteGeofences in AppDelegate)
+  /// while location is allowed all the time. An empty list turns them off.
+  Future<void> _syncArrivalAlerts(UserSettingsTableData settings) async {
+    var fix = LocationService.instance.cachedPosition ?? _update?._position;
+    if (settings.nearestSiteLiveUpdate && settings.lastLatitude == null) {
+      fix ??= await LocationService.instance.getCurrentPosition();
+    }
     final lat = fix?.latitude ?? settings.lastLatitude;
     final lng = fix?.longitude ?? settings.lastLongitude;
-    final on =
-        settings.nearestSiteLiveUpdate &&
-        lat != null &&
-        lng != null &&
-        await Geolocator.checkPermission() == LocationPermission.always;
-    final sites = on
+    final sites = settings.nearestSiteLiveUpdate && lat != null && lng != null
         ? geofenceCandidates(
             await DatabaseService.db.unvisitedSites(
               includeConstruction: settings.nearestSiteIncludeConstruction,
@@ -232,7 +255,7 @@ class NearestSiteService {
             lng,
           )
         : const <Site>[];
-    await _geofences.invokeMethod<void>('set', {
+    await _service.invokeMethod<void>('watchArrivals', {
       'lat': lat,
       'lng': lng,
       'sites': [
@@ -246,6 +269,15 @@ class NearestSiteService {
       ],
     });
   }
+}
+
+/// Runs [refresh] in this engine when [NearestSiteService.dataChanged]
+/// is called in any engine.
+void _onDataChanged(void Function() refresh) {
+  final port = RawReceivePort((_) => refresh());
+  // A restarted service replaces the previous engine's port.
+  IsolateNameServer.removePortNameMapping(_refreshPortName);
+  IsolateNameServer.registerPortWithName(port.sendPort, _refreshPortName);
 }
 
 /// The [count] sites nearest the user, nearest first. iOS watches 19 at a
@@ -273,12 +305,36 @@ Future<void> nearestSiteMain() async {
   DartPluginRegistrant.ensureInitialized();
   await DatabaseService.initialize();
   final settings = await DatabaseService.db.getUserSettings();
-  await _LiveUpdate(settings).start();
+  _LiveUpdate(settings).start();
 }
 
 class _LiveUpdate {
-  _LiveUpdate(this._settings);
-  final UserSettingsTableData _settings;
+  _LiveUpdate(this._settings) {
+    _native.setMethodCallHandler((call) async {
+      switch (call.method) {
+        case 'heading':
+          _compass = (call.arguments as num?)?.toDouble();
+          await _render();
+        // iOS sends its own fixes: geolocator has one stream per engine, and
+        // the map's stops in the background.
+        case 'position':
+          final first = _position == null;
+          await _update(Position.fromMap(call.arguments));
+          // The arrival alerts may have had no location to start from.
+          if (first && Platform.isIOS) {
+            await NearestSiteService.instance._resync();
+          }
+        // A new activity on iOS starts empty, not with where the last ended.
+        case 'started':
+          _refreshRequest++;
+          _position = null;
+          _nearest = null;
+          _compass = null;
+          _lastShown = null;
+      }
+    });
+  }
+  UserSettingsTableData _settings;
   static const _native = MethodChannel('supercharger_bingo/live_update');
   String? _lastShown;
   Position? _position;
@@ -286,28 +342,24 @@ class _LiveUpdate {
   int _refreshRequest = 0;
 
   /// True-north heading of the phone's top edge while it lies flat, from the
-  /// service's rotation sensor; null when tilted or without a sensor.
+  /// native side's sensors; null when tilted or without a sensor.
   double? _compass;
 
-  Future<void> start() async {
-    final refreshPort = RawReceivePort((_) => _refresh());
-    // A restarted service replaces the previous engine's port.
-    IsolateNameServer.removePortNameMapping(_refreshPortName);
-    IsolateNameServer.registerPortWithName(
-      refreshPort.sendPort,
-      _refreshPortName,
-    );
-    if (_settings.nearestSiteShowDirection) {
-      _native.setMethodCallHandler((call) async {
-        if (call.method != 'heading') return;
-        _compass = (call.arguments as num?)?.toDouble();
-        await _render();
-      });
-    }
+  /// Android, in the service's own engine.
+  void start() {
+    _onDataChanged(_refresh);
     LocationService.instance.getPositionStream().listen(
       _update,
       onError: (Object e) => debugPrint('NearestSiteService: $e'),
     );
+  }
+
+  /// iOS, where changed settings do not restart the engine.
+  Future<void> apply(UserSettingsTableData settings) async {
+    _settings = settings;
+    _compass = null;
+    final position = _position;
+    if (position != null) await _update(position);
   }
 
   Future<void> _update(Position position) async {
@@ -380,11 +432,13 @@ class _LiveUpdate {
   }
 
   Future<void> _show(Map<String, Object?> update) async {
-    // Repost when the target, text, or actions change.
-    final key =
-        '${update['siteId']}|${update['title']}|${update['body']}|${update['checkIn']}';
+    // Repost only when something in it changes.
+    final key = update.toString();
     if (key == _lastShown) return;
     _lastShown = key;
-    await _native.invokeMethod<void>('show', update);
+    // False when Android notifications are off: post it again once allowed.
+    if (await _native.invokeMethod<bool>('show', update) == false) {
+      _lastShown = null;
+    }
   }
 }

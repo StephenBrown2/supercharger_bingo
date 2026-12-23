@@ -1,3 +1,4 @@
+import ActivityKit
 import CoreLocation
 import Flutter
 import MapKit
@@ -7,6 +8,11 @@ import workmanager_apple
 
 @main
 @objc class AppDelegate: FlutterAppDelegate {
+  private var nearestSite: FlutterMethodChannel?
+  /// A Live Activity tap waiting for Dart, which reads it once it runs.
+  private var launchSite: [String: Any]?
+  private var dartReady = false
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -23,16 +29,46 @@ import workmanager_apple
     // for a region event, so the event has a delegate to land on.
     let geofences = SiteGeofences.shared
     if let controller = window?.rootViewController as? FlutterViewController {
-      FlutterMethodChannel(
-        name: "supercharger_bingo/geofences", binaryMessenger: controller.binaryMessenger
-      ).setMethodCallHandler { call, result in
-        guard call.method == "set", let args = call.arguments as? [String: Any] else {
-          result(FlutterMethodNotImplemented)
+      // Below iOS 16.2 there is no Live Activity, and start and stop do nothing.
+      if #available(iOS 16.2, *) {
+        NearestSiteLiveActivity.shared.attach(to: controller.binaryMessenger)
+      }
+      let nearestSite = FlutterMethodChannel(
+        name: "supercharger_bingo/nearest_site", binaryMessenger: controller.binaryMessenger)
+      nearestSite.setMethodCallHandler { [weak self] call, result in
+        switch call.method {
+        case "start":
+          if #available(iOS 16.2, *) { NearestSiteLiveActivity.shared.start() }
+        case "liveActivitiesEnabled":
+          if #available(iOS 16.2, *) {
+            return result(ActivityAuthorizationInfo().areActivitiesEnabled)
+          }
+          return result(false)
+        case "stop":
+          if #available(iOS 16.2, *) { NearestSiteLiveActivity.shared.stop() }
+        case "watchArrivals":
+          let args = call.arguments as? [String: Any] ?? [:]
+          geofences.set(
+            sites: (args["sites"] as? [[String: Any]] ?? []).compactMap(SiteGeofences.Site.init),
+            lat: args["lat"] as? Double, lng: args["lng"] as? Double)
+        case "takeLaunchSite":
+          self?.dartReady = true
+          result(self?.launchSite)
+          self?.launchSite = nil
           return
+        default:
+          return result(FlutterMethodNotImplemented)
         }
-        geofences.set(
-          sites: (args["sites"] as? [[String: Any]] ?? []).compactMap(SiteGeofences.Site.init),
-          lat: args["lat"] as? Double, lng: args["lng"] as? Double)
+        result(nil)
+      }
+      self.nearestSite = nearestSite
+      FlutterMethodChannel(
+        name: "supercharger_bingo/location", binaryMessenger: controller.binaryMessenger
+      ).setMethodCallHandler { call, result in
+        guard call.method == "requestBackgroundLocation" else {
+          return result(FlutterMethodNotImplemented)
+        }
+        geofences.requestAlways()
         result(nil)
       }
       FlutterMethodChannel(
@@ -51,6 +87,36 @@ import workmanager_apple
       }
     }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  override func applicationDidBecomeActive(_ application: UIApplication) {
+    super.applicationDidBecomeActive(application)
+    if #available(iOS 16.2, *) { NearestSiteLiveActivity.shared.resume() }
+  }
+
+  override func applicationWillTerminate(_ application: UIApplication) {
+    if #available(iOS 16.2, *) { NearestSiteLiveActivity.shared.terminate() }
+    super.applicationWillTerminate(application)
+  }
+
+  /// A tap on the Live Activity or its buttons. Not passed on to Flutter,
+  /// which would open the link as a page. Moving the app to UIScene moves
+  /// this and the two methods above to the scene delegate.
+  override func application(
+    _ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+  ) -> Bool {
+    guard #available(iOS 16.2, *), url.scheme == NearestSiteAttributes.ContentState.scheme,
+      let siteId = Int(url.lastPathComponent)
+    else { return super.application(app, open: url, options: options) }
+    let site: [String: Any] = [
+      "siteId": siteId, "checkIn": url.host == "checkin", "navigate": url.host == "navigate",
+    ]
+    if dartReady {
+      nearestSite?.invokeMethod("openSite", arguments: site)
+    } else {
+      launchSite = site
+    }
+    return true
   }
 }
 
@@ -165,6 +231,20 @@ final class SiteGeofences: NSObject, CLLocationManagerDelegate {
     watch(around: manager.location ?? fallback)
   }
 
+  /// iOS asks for location all the time once. After that only the app's
+  /// page in Settings can change it.
+  @MainActor func requestAlways() {
+    let asked = "askedForAlwaysLocation"
+    if UserDefaults.standard.bool(forKey: asked) {
+      if let settings = URL(string: UIApplication.openSettingsURLString) {
+        UIApplication.shared.open(settings)
+      }
+    } else {
+      UserDefaults.standard.set(true, forKey: asked)
+      manager.requestAlwaysAuthorization()
+    }
+  }
+
   private func stopAll() {
     for region in manager.monitoredRegions { manager.stopMonitoring(for: region) }
   }
@@ -218,9 +298,11 @@ final class SiteGeofences: NSObject, CLLocationManagerDelegate {
       UNNotificationRequest(identifier: "7303", content: content, trigger: nil))
   }
 
-  // Only clears: re-watching here could drop the circle whose entry woke
-  // the app before iOS delivers it. Dart sends the sites again on launch.
+  // Also runs at launch. Circles already watched stay: replacing them could
+  // drop the one whose entry woke the app before iOS delivers it.
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-    if manager.authorizationStatus != .authorizedAlways { stopAll() }
+    if manager.authorizationStatus != .authorizedAlways || manager.monitoredRegions.isEmpty {
+      watch(around: manager.location)
+    }
   }
 }

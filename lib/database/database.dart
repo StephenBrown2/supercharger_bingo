@@ -349,7 +349,7 @@ class UserSettingsTable extends Table {
   BoolColumn get notifyFirstEligible =>
       boolean().withDefault(const Constant(true))();
 
-  /// Android: an ongoing Live Update with the distance to the nearest
+  /// Phones: an ongoing Live Update with the distance to the nearest
   /// unvisited site while the app runs. Construction sites are opt-in.
   BoolColumn get nearestSiteLiveUpdate =>
       boolean().withDefault(const Constant(false))();

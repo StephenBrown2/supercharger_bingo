@@ -82,12 +82,18 @@ void main() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final first = Completer<void>();
       final next = Completer<Map>();
+      final arrived = Completer<Map>();
+      var shows = 0;
       messenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'show') {
+          shows++;
           final update = call.arguments as Map;
           final siteId = update['siteId'];
           if (siteId == 7) first.complete();
-          if (siteId == 8) next.complete(update);
+          if (siteId == 8 && !next.isCompleted) next.complete(update);
+          if (siteId == 8 && update['checkIn'] == true) {
+            if (!arrived.isCompleted) arrived.complete(update);
+          }
         }
         return null;
       });
@@ -125,6 +131,32 @@ void main() {
       expect(await recording, Delivery.sent);
       final update = await next.future.timeout(const Duration(seconds: 2));
       expect(update['metricLabel'], 'Distance');
+
+      // iOS sends its fixes over this channel instead of geolocator's stream.
+      Future<void> send(MethodCall call) => messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(call),
+        null,
+      );
+      const position = MethodCall('position', {
+        'latitude': 40.1,
+        'longitude': -83.0,
+        'timestamp': 1e12,
+        'accuracy': 5.0,
+        'heading': -1.0,
+        'speed': 0,
+      });
+      await send(position);
+      final there = await arrived.future.timeout(const Duration(seconds: 2));
+      expect(there['siteId'], 8);
+
+      // Unchanged text is sent once, but a new iOS activity starts empty.
+      final before = shows;
+      await send(position);
+      expect(shows, before);
+      await send(const MethodCall('started'));
+      await send(position);
+      expect(shows, before + 1);
     },
   );
 

@@ -13,6 +13,7 @@ import 'checkin_outbox.dart';
 import 'database_service.dart';
 import 'life_time.dart';
 import 'location_service.dart';
+import 'nearest_site_service.dart';
 import 'supercharge_region.dart';
 
 typedef LocationFix = ({double latitude, double longitude});
@@ -127,7 +128,10 @@ class SyncService {
       );
     } finally {
       sitesLoading.value = false;
-      if (started) sitesVersion.value++;
+      if (started) {
+        sitesVersion.value++;
+        NearestSiteService.dataChanged();
+      }
     }
   }
 

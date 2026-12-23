@@ -1,10 +1,12 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supercharger_bingo/database/database.dart';
 import 'package:supercharger_bingo/screens/app_shell.dart';
+import 'package:supercharger_bingo/screens/app_tour.dart';
 import 'package:supercharger_bingo/services/database_service.dart';
 import 'package:supercharger_bingo/services/first_run.dart';
 import 'package:supercharger_bingo/services/timezone_service.dart';
@@ -75,6 +77,23 @@ void main() {
     );
   });
 
+  test('the Live Update step is only on phones', () {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    bool shown(TargetPlatform platform) {
+      debugDefaultTargetPlatformOverride = platform;
+      return AppTour(
+        prepare: (_) async {},
+        locate: () async {},
+        allowBackgroundLocation: () async {},
+        turnOnLiveUpdate: () async {},
+      ).steps.contains(TourStep.liveUpdate);
+    }
+
+    expect(shown(TargetPlatform.android), isTrue);
+    expect(shown(TargetPlatform.iOS), isTrue);
+    expect(shown(TargetPlatform.macOS), isFalse);
+  });
+
   Future<void> pumpShell(WidgetTester tester) async {
     // A Pixel 9 screen: the tooltips sit above or below their targets.
     tester.view.physicalSize = const Size(1080, 2424);
@@ -121,7 +140,7 @@ void main() {
     await settle(tester);
     NavigationBar bar() => tester.widget(find.byType(NavigationBar));
 
-    // Tests run as Android, the one platform with the Live Update step.
+    // Tests run as Android, which has the Live Update step.
     const titles = [
       'Map',
       'Your location',

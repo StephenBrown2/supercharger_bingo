@@ -154,7 +154,8 @@ jobs:
 
   # Off until the repository variable APPLE_TEAM_ID is set. Also needs the secrets ASC_KEY_ID,
   # ASC_ISSUER_ID and ASC_KEY_P8 (base64 of an App Store Connect Admin team key, so Xcode can
-  # create the cloud-managed distribution certificate and profile).
+  # create the cloud-managed distribution certificate, and the bundle IDs and profiles of the app
+  # and its NearestSiteActivity extension).
   testflight:
     if: startsWith(github.ref, 'refs/tags/v') && vars.APPLE_TEAM_ID != ''
     needs: ios
@@ -165,8 +166,9 @@ jobs:
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
-      # TestFlight rejects a build number it has seen before.
-      - run: flutter build ios --release --config-only --build-number=${{ github.run_number }}
+      # TestFlight rejects a build number it has seen before. Without --no-codesign, Flutter wants a
+      # certificate here; the archive step signs.
+      - run: flutter build ios --release --config-only --no-codesign --build-number=${{ github.run_number }}
       - name: Archive, sign and upload to TestFlight
         env:
           KEY_P8: ${{ secrets.ASC_KEY_P8 }}

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:workmanager/workmanager.dart';
 
@@ -17,7 +18,7 @@ import 'background/background_stub.dart'
 import 'database_service.dart';
 import 'first_state.dart';
 import 'location_service.dart';
-import 'nearest_site_service.dart' show navigateActionId;
+import 'nearest_site_service.dart' show NearestSiteService, navigateActionId;
 import 'site_navigation.dart';
 import 'supercharge_region.dart';
 import 'checkin_outbox.dart';
@@ -162,22 +163,38 @@ class NotificationService {
   }
 
   /// Handle notification tap
-  /// Alerts carry `site:<id>` as their payload. The Navigate action sends
-  /// that site to a navigation app instead of opening it on the map. iOS
-  /// arrival alerts carry `checkin:<id>` and start a check-in there.
+  /// Alerts carry `site:<id>` as their payload. iOS arrival alerts carry
+  /// `checkin:<id>` and start a check-in there.
   void _onNotificationTapped(NotificationResponse response) {
     final payload = response.payload ?? '';
     final checkIn = payload.startsWith('checkin:');
     if (!checkIn && !payload.startsWith('site:')) return;
     final siteId = int.tryParse(payload.substring(payload.indexOf(':') + 1));
-    if (response.actionId == navigateActionId && siteId != null) {
-      DatabaseService.db.getSiteBySiteId(siteId).then((site) {
-        if (site != null) navigateToSite(site);
-      });
+    if (siteId == null) return;
+    openSite(
+      siteId,
+      checkIn: checkIn,
+      navigate: response.actionId == navigateActionId,
+    );
+  }
+
+  /// Shows a tapped site on the map, or starts a check-in there, or hands it
+  /// to a navigation app instead. The iOS Live Activity uses it too.
+  Future<void> openSite(
+    int siteId, {
+    bool checkIn = false,
+    bool navigate = false,
+  }) async {
+    if (!navigate) {
+      openSiteRequest.value = (siteId: siteId, checkIn: checkIn);
       return;
     }
-    if (siteId == null) return;
-    openSiteRequest.value = (siteId: siteId, checkIn: checkIn);
+    final site = await DatabaseService.db.getSiteBySiteId(siteId);
+    if (site == null) return;
+    // A tap that launched the app gets here before its screen is up, and the
+    // iOS picker needs one to open on.
+    await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+    await navigateToSite(site);
   }
 
   WebFlutterLocalNotificationsPlugin? get _web => _notifications
@@ -262,7 +279,11 @@ class NotificationService {
           .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin
           >();
-      return await androidPlugin?.requestNotificationsPermission() ?? false;
+      final allowed =
+          await androidPlugin?.requestNotificationsPermission() ?? false;
+      // A running Live Update could not post until now.
+      if (allowed) NearestSiteService.dataChanged();
+      return allowed;
     }
 
     if (Platform.isMacOS) {

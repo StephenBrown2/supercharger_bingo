@@ -58,11 +58,13 @@ class AppTour {
   /// A first run lets the first location fix set the units.
   bool _firstRun = false;
 
-  /// The Live Update exists only on Android.
+  /// Only phones have the Live Update.
   final List<TourStep> steps = [
     for (final step in TourStep.values)
       if (step != TourStep.liveUpdate ||
-          (!kIsWeb && defaultTargetPlatform == TargetPlatform.android))
+          (!kIsWeb &&
+              (defaultTargetPlatform == TargetPlatform.android ||
+                  defaultTargetPlatform == TargetPlatform.iOS)))
         step,
   ];
 
@@ -190,6 +192,13 @@ const _copy = <TourStep, (IconData, String, String)>{
   ),
 };
 
+const _liveActivityCopy =
+    'While you drive, a Live Activity shows the distance and direction to the '
+    'nearest unvisited site and offers Check In when you arrive. It runs for '
+    'up to 8 hours or until you swipe the app away, and starts again when you '
+    'open the app. Before iOS 16.2, or with Live Activities off, you get an '
+    'alert when you arrive instead, if location is allowed all the time.';
+
 class _TourCard extends StatelessWidget {
   const _TourCard({required this.tour, required this.step});
 
@@ -199,7 +208,11 @@ class _TourCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final (icon, title, body) = _copy[step]!;
+    var (icon, title, body) = _copy[step]!;
+    if (step == TourStep.liveUpdate &&
+        defaultTargetPlatform == TargetPlatform.iOS) {
+      body = _liveActivityCopy;
+    }
     final index = tour.steps.indexOf(step);
     final last = index == tour.steps.length - 1;
     final showcase = tour.showcase.currentState;

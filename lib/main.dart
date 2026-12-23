@@ -23,7 +23,7 @@ void main() async {
   await DatabaseService.initialize();
   await TimezoneService.instance.initialize();
   await NotificationService.instance.initialize();
-  await NearestSiteService.instance.listenForTaps();
+  await NearestSiteService.instance.listen();
   SyncService.instance.initialize();
 
   final settings = await DatabaseService.db.getUserSettings();
@@ -102,6 +102,16 @@ class _SuperchargerBingoAppState extends State<SuperchargerBingoApp> {
       _isLoading = false;
     });
 
+    // Before the site sync, which can outlast a glance at the app: Android
+    // and iOS only start the Live Update while the app is open.
+    if (settings.lastLoginAt != null) {
+      try {
+        await NearestSiteService.instance.sync(settings);
+      } catch (e) {
+        debugPrint('Failed to start the Live Update: $e');
+      }
+    }
+
     // Sync sites on startup (supercharge.info has CORS enabled, works on web).
     // Before login, the login screen syncs them itself.
     if (settings.lastLoginAt != null) {
@@ -126,8 +136,17 @@ class _SuperchargerBingoAppState extends State<SuperchargerBingoApp> {
       if (!kIsWeb && !firstRun) {
         await NotificationService.instance.requestPermissions();
       }
+      // Settings may have changed while the sites synced.
+      settings = await DatabaseService.db.getUserSettings();
       await NotificationService.instance.scheduleBackgroundSync(settings);
-      await NearestSiteService.instance.sync(settings);
+      // Android needs location, which the map may have been granted by now.
+      try {
+        await NearestSiteService.instance.sync(
+          await DatabaseService.db.getUserSettings(),
+        );
+      } catch (e) {
+        debugPrint('Failed to start the Live Update: $e');
+      }
       // The First check reads the history this sync writes.
       await communitySync;
       await NotificationService.instance.checkFirstWindowsOnStartup();

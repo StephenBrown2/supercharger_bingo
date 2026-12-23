@@ -53,7 +53,7 @@ class NearestSiteEngineService : Service() {
             channel = MethodChannel(it.dartExecutor.binaryMessenger, "supercharger_bingo/live_update").apply {
                 setMethodCallHandler { call, result ->
                     when (call.method) {
-                        "show" -> show(Update.from(call))
+                        "show" -> return@setMethodCallHandler result.success(show(Update.from(call)))
                         "watchHeading" -> watchHeading(
                             call.argument<Double>("latitude")!!,
                             call.argument<Double>("longitude")!!,
@@ -140,10 +140,12 @@ class NearestSiteEngineService : Service() {
     }
 
     /** Replaces the foreground notification, which keeps its service flag. */
-    private fun show(update: Update) {
-        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return
+    /** Whether it was posted; not while notifications are off. */
+    private fun show(update: Update): Boolean {
+        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return false
         @Suppress("MissingPermission")
         NotificationManagerCompat.from(this).notify(notificationId, build(update))
+        return true
     }
 
     private fun build(update: Update): Notification {

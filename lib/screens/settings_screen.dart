@@ -143,7 +143,12 @@ class SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     Session.instance.addListener(_refreshSession);
-    _sessionLifecycle = AppLifecycleListener(onResume: _refreshSession);
+    _sessionLifecycle = AppLifecycleListener(
+      onResume: () {
+        _refreshSession();
+        _loadLocationAccess();
+      },
+    );
     _refreshSession();
     CheckinOutbox.instance.changes.addListener(_loadPending);
     _loadPending();
@@ -253,7 +258,6 @@ class SettingsScreenState extends State<SettingsScreen> {
   LocationPermission? _locationAccess;
 
   bool get _isPhone => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
-  bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
   Future<void> _loadLocationAccess() async {
     if (!_isPhone) return;
@@ -320,25 +324,31 @@ class SettingsScreenState extends State<SettingsScreen> {
     if (mounted) setState(() => _locationAccess = access);
   }
 
-  /// The live notification needs notifications and location while in use.
+  /// The live notification needs notifications and location while in use. A
+  /// Live Activity needs only location. Without one, iOS has just the arrival
+  /// alerts, which need notifications and location all the time.
   Future<void> setNearestSiteLiveUpdate(bool value) async {
     if (value) {
       final notifications = await NotificationService.instance
           .requestPermissions();
       await LocationService.instance.requestForegroundAccess();
-      // iOS watches arrivals while the app is closed, which needs Always.
-      final location = _isIOS
+      final live = await NearestSiteService.instance.liveActivitiesEnabled();
+      final arrivalsOnly = live == false;
+      final location = arrivalsOnly
           ? await LocationService.instance.requestBackgroundAccess() ==
                 LocationPermission.always
           : await LocationService.instance.checkPermission();
       if (!mounted) return;
-      if (!notifications || !location) {
+      if (!location || !notifications && live != true) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              _isIOS
-                  ? 'Allow notifications and location all the time for '
-                        'arrival alerts'
+              arrivalsOnly
+                  ? 'Live Activities are off or need iOS 16.2. For arrival '
+                        'alerts, allow notifications and location all the '
+                        'time, then try again'
+                  : live == true
+                  ? 'Allow location to show the nearest site'
                   : 'Allow notifications and location to show the nearest site',
             ),
           ),
@@ -528,18 +538,18 @@ class SettingsScreenState extends State<SettingsScreen> {
                     ),
                   if (!kIsWeb &&
                       (defaultTargetPlatform == TargetPlatform.android ||
-                          _isIOS)) ...[
+                          defaultTargetPlatform == TargetPlatform.iOS)) ...[
                     tourTarget(
                       context,
                       TourStep.liveUpdate,
                       SwitchListTile(
                         secondary: const Icon(Icons.near_me),
-                        title: Text(
-                          _isIOS ? 'Arrival Alerts' : 'Nearest Unvisited Site',
-                        ),
+                        title: const Text('Nearest Unvisited Site'),
                         subtitle: Text(
-                          _isIOS
-                              ? 'Alert when you reach an unvisited site'
+                          defaultTargetPlatform == TargetPlatform.iOS
+                              ? 'Live distance while the app runs, from iOS '
+                                    '16.2. Also alerts on arrival if location '
+                                    'is allowed all the time'
                               : 'Live distance while the app runs',
                         ),
                         value: _settings?.nearestSiteLiveUpdate ?? false,
@@ -562,25 +572,24 @@ class SettingsScreenState extends State<SettingsScreen> {
                             }
                           : null,
                     ),
-                    if (!_isIOS)
-                      SwitchListTile(
-                        secondary: const Icon(Icons.explore),
-                        title: const Text('Show Direction'),
-                        subtitle: const Text(
-                          'Arrow while driving or with the phone flat, '
-                          'otherwise compass letters',
-                        ),
-                        value: _settings?.nearestSiteShowDirection ?? true,
-                        onChanged: _settings?.nearestSiteLiveUpdate == true
-                            ? (value) {
-                                setState(
-                                  () => _settings?.nearestSiteShowDirection =
-                                      value,
-                                );
-                                _saveSettings();
-                              }
-                            : null,
+                    SwitchListTile(
+                      secondary: const Icon(Icons.explore),
+                      title: const Text('Show Direction'),
+                      subtitle: const Text(
+                        'Arrow while driving or with the phone flat, '
+                        'otherwise compass letters',
                       ),
+                      value: _settings?.nearestSiteShowDirection ?? true,
+                      onChanged: _settings?.nearestSiteLiveUpdate == true
+                          ? (value) {
+                              setState(
+                                () =>
+                                    _settings?.nearestSiteShowDirection = value,
+                              );
+                              _saveSettings();
+                            }
+                          : null,
+                    ),
                   ],
                   const Divider(),
 
@@ -1296,6 +1305,10 @@ class SettingsScreenState extends State<SettingsScreen> {
                 // Clear everything supercharge.info or supercharging.life
                 // can send again.
                 await DatabaseService.db.resetKeepingPending();
+                // Before the network requests, which can fail.
+                await NearestSiteService.instance.sync(
+                  await DatabaseService.db.getUserSettings(),
+                );
 
                 // Re-sync sites first
                 await SyncService.instance.syncSites();

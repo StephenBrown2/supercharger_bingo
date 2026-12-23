@@ -328,7 +328,7 @@ class CheckinOutbox {
       'settled': settled,
       'stillPending': after.length,
     });
-    if (settled.isNotEmpty) NearestSiteService.checkinConfirmed();
+    if (settled.isNotEmpty) NearestSiteService.dataChanged();
     _changed();
   }
 
@@ -425,7 +425,7 @@ class CheckinOutbox {
             });
           }
           await _delete(id);
-          NearestSiteService.checkinConfirmed();
+          NearestSiteService.dataChanged();
         case WriteOutcome.needsSignIn:
           await _update(id, _waitForSignIn);
           CheckinLog.event('session.expired', {'visit': id});

@@ -26,8 +26,9 @@ class LocationService {
   Stream<Position>? _webPositions;
   Completer<void> _grant = Completer<void>();
 
-  /// MainActivity asks for background location on its own. See there.
-  static const _androidLocation = MethodChannel('supercharger_bingo/location');
+  /// geolocator never asks for background location once it is allowed in
+  /// use. MainActivity and AppDelegate do.
+  static const _nativeLocation = MethodChannel('supercharger_bingo/location');
 
   LocationService._();
 
@@ -117,19 +118,16 @@ class LocationService {
   }
 
   /// Background alerts need location "all the time". Android 11+ sends the
-  /// user to the system settings page for that second step.
+  /// user to the system settings page for that second step. iOS answers after
+  /// this returns, so read the permission again when the app resumes.
   Future<LocationPermission> requestBackgroundAccess() async {
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
     }
     if (permission == LocationPermission.whileInUse) {
-      if (Platform.isAndroid) {
-        await _androidLocation.invokeMethod<bool>('requestBackgroundLocation');
-        permission = await Geolocator.checkPermission();
-      } else {
-        permission = await Geolocator.requestPermission();
-      }
+      await _nativeLocation.invokeMethod<bool>('requestBackgroundLocation');
+      permission = await Geolocator.checkPermission();
     }
     return permission;
   }

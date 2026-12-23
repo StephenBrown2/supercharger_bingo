@@ -236,7 +236,13 @@ In scope, using background sync (Workmanager on mobile, platform services on des
 - **New Superchargers:** a site opening within the notification radius (driven by allChanges ADD/UPDATE-to-OPEN events).
 - **First-Eligible Alerts:** a nearby site entering or sitting in the First-eligible window.
 
-Both honor the configurable notification radius. Server-pushed notifications from supercharging.life are a future addition once the API exists.
+The Nearest Unvisited Site setting, off by default, adds a silent live display of the closest unvisited site: name, distance, direction, Navigate, and Check In within 0.1 mi. `nearest_site_service.dart` picks the site and writes the text for both platforms.
+
+- **Android:** an ongoing notification from a location foreground service. It outlives Back and stops when the app is swiped away.
+- **iOS 16.2 or later:** a Live Activity on the Lock Screen and in the Dynamic Island. Location access while using the app is enough, because updates start in the foreground and the `location` background mode keeps the app running. iOS starts it only while the app is open and ends it after eight hours; opening the app starts it again. It also stops when the activity or the app is swiped away. Removing the display then is best effort: if iOS keeps it, it hides the distance and says it is out of date within ten minutes.
+- **iOS arrival alerts:** with location allowed all the time, the same setting also alerts on reaching an unvisited site, even with the app closed. Below iOS 16.2 this is all it does.
+
+New-site and First alerts honor the configurable notification radius. Server-pushed notifications from supercharging.life are a future addition once the API exists.
 
 ## 11. Suggested Tech Stack
 
