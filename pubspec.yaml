@@ -1,7 +1,7 @@
 name: supercharger_bingo
 description: "Fast check-in interface for supercharging.life - track Tesla Supercharger visits"
 publish_to: "none"
-version: 0.10.0+15
+version: 0.10.1+16
 
 environment:
   sdk: ^3.10.1
