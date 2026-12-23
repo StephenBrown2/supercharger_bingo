@@ -262,6 +262,37 @@ void main() {
     },
   );
 
+  test('a sync started during another one shares its failure', () async {
+    var requests = 0;
+    final dio = Dio()
+      ..interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            requests++;
+            handler.reject(
+              DioException.connectionError(
+                requestOptions: options,
+                reason: 'offline',
+              ),
+            );
+          },
+        ),
+      );
+    final sync = SyncService(apiService: ApiService(dio: dio));
+    Future<void> run() => sync.syncSites(latitude: 39.7392, longitude: -104.99);
+
+    await Future.wait([
+      expectLater(run(), throwsA(isA<DioException>())),
+      expectLater(run(), throwsA(isA<DioException>())),
+    ]);
+    expect(requests, 1);
+    expect(sync.sitesLoading.value, isFalse);
+
+    // The next one starts over.
+    await expectLater(run(), throwsA(isA<DioException>()));
+    expect(requests, 2);
+  });
+
   test(
     'region sync pages sites once, then applies only newer changes',
     () async {

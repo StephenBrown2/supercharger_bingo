@@ -34,6 +34,7 @@ class SyncService {
   final Connectivity _connectivity = Connectivity();
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   final ValueNotifier<bool> sitesLoading = ValueNotifier(false);
+  Future<void>? _siteSync;
   bool _isSyncingCheckinHistory = false;
   bool _isSyncingCheckinCounts = false;
   // Sites with community check-ins from this launch's syncs. Sites saved later
@@ -98,8 +99,11 @@ class SyncService {
   /// The first pull pages `/sites` and opening history for that region.
   /// Later pulls apply only newer `/changes` rows. With no fix and no
   /// stored location, the device locale's country picks the region.
-  Future<void> syncSites({double? latitude, double? longitude}) async {
-    if (sitesLoading.value) return;
+  /// A call during a running sync waits for that one and shares its result.
+  Future<void> syncSites({double? latitude, double? longitude}) => _siteSync ??=
+      _syncSites(latitude, longitude).whenComplete(() => _siteSync = null);
+
+  Future<void> _syncSites(double? latitude, double? longitude) async {
     sitesLoading.value = true;
     var started = false;
 
