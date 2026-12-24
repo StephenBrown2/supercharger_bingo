@@ -7,10 +7,11 @@ Shortbread styles that OpenStreetMap publishes for its vector tiles
 
 They are bundled because vector.openstreetmap.org sends CORS headers only
 for tiles, so the web build cannot read the styles, sprites or fonts from
-there. On Android, Mapigrade (MapLibre Native) uses them too, so land and
-roads draw without waiting for a style download; it adds OpenStreetMap's
-`glyphs` URL back at runtime, because MapLibre needs fonts for labels. The
-tiles themselves still load from vector.openstreetmap.org.
+there. Mapigrade (MapLibre Native) uses them too, so land and roads draw
+without waiting for a style download. On Android, iOS and macOS it adds
+OpenStreetMap's `glyphs` URL back at runtime for the label font; in browsers
+labels use the system font. The tiles themselves still load from
+vector.openstreetmap.org.
 
 Changes from upstream: `glyphs` removed (labels use the system font),
 `sprite` points at the bundled sheet, and the `basics:` icon prefix is

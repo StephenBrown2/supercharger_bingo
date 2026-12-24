@@ -42,7 +42,8 @@ class BaseMapLayer extends StatelessWidget {
   static final _mapigradeStyles = <Brightness, Future<String>>{};
 
   // The bundled style draws land and roads without waiting for a download.
-  // MapLibre needs glyphs for labels, so those still come from OpenStreetMap.
+  // Phones and Macs get the label font from OpenStreetMap. It sends browsers no
+  // CORS headers for the font, so there the labels use the system font.
   static Future<String> _mapigradeStyle(
     Brightness brightness,
   ) => _mapigradeStyles[brightness] ??= rootBundle
@@ -51,8 +52,9 @@ class BaseMapLayer extends StatelessWidget {
         (json) => jsonEncode({
           ...jsonDecode(json) as Map<String, dynamic>,
           'sprite': 'asset://assets/map/sprites',
-          'glyphs':
-              'https://vector.openstreetmap.org/styles/shortbread/fonts/{fontstack}/{range}.pbf',
+          if (!kIsWeb)
+            'glyphs':
+                'https://vector.openstreetmap.org/styles/shortbread/fonts/{fontstack}/{range}.pbf',
         }),
       );
 
