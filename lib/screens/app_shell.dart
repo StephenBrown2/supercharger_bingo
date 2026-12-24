@@ -163,8 +163,8 @@ class _AppShellState extends State<AppShell> {
         builder: (context) => AlertDialog(
           title: const Text('Close Supercharger Bingo?'),
           content: const Text(
-            'The nearest site Live Update keeps running. Swipe the app away '
-            'in Recents to stop it.',
+            'The nearest site Live Update keeps running. To stop it, turn off '
+            'Nearest Unvisited Site in Settings.',
           ),
           actions: [
             TextButton(

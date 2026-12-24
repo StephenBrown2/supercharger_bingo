@@ -350,7 +350,7 @@ class UserSettingsTable extends Table {
       boolean().withDefault(const Constant(true))();
 
   /// Phones: an ongoing Live Update with the distance to the nearest
-  /// unvisited site while the app runs. Construction sites are opt-in.
+  /// unvisited site. Construction sites are opt-in.
   BoolColumn get nearestSiteLiveUpdate =>
       boolean().withDefault(const Constant(false))();
   BoolColumn get nearestSiteIncludeConstruction =>

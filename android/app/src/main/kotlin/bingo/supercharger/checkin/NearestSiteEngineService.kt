@@ -25,9 +25,10 @@ import kotlin.math.abs
 /**
  * Location foreground service for the nearest site Live Update. It runs
  * nearestSiteMain in its own Flutter engine, so the update outlives the
- * activity's engine, which Back destroys. Dart works out the nearest site
- * and sends it here; this builds the notification, because Android 17's
- * MetricStyle (the large distance on the right) needs native code.
+ * activity's engine, which Back or a swipe in Recents destroys. Dart works
+ * out the nearest site and sends it here; this builds the notification,
+ * because Android 17's MetricStyle (the large distance on the right) needs
+ * native code.
  */
 class NearestSiteEngineService : Service() {
     private var engine: FlutterEngine? = null

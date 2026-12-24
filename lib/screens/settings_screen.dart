@@ -551,7 +551,7 @@ class SettingsScreenState extends State<SettingsScreen> {
                               ? 'Live distance while the app runs, from iOS '
                                     '16.2. Also alerts on arrival if location '
                                     'is allowed all the time'
-                              : 'Live distance while the app runs',
+                              : 'Live distance, even with the app closed',
                         ),
                         value: _settings?.nearestSiteLiveUpdate ?? false,
                         onChanged: setNearestSiteLiveUpdate,

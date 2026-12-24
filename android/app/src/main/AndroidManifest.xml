@@ -37,12 +37,10 @@
             </intent-filter>
         </activity>
         <!-- Nearest site Live Update. It runs its own Flutter engine, so the
-             update outlives Back. stopWithTask ends it when the app is
-             swiped away. -->
+             update outlives Back and swiping the app away. -->
         <service
             android:name=".NearestSiteEngineService"
             android:exported="false"
-            android:stopWithTask="true"
             android:foregroundServiceType="location" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

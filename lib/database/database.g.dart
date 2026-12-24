@@ -4341,7 +4341,7 @@ class UserSettingsTableData extends DataClass
   final bool notifyFirstEligible;
 
   /// Phones: an ongoing Live Update with the distance to the nearest
-  /// unvisited site while the app runs. Construction sites are opt-in.
+  /// unvisited site. Construction sites are opt-in.
   final bool nearestSiteLiveUpdate;
   final bool nearestSiteIncludeConstruction;
 

@@ -187,8 +187,9 @@ const _copy = <TourStep, (IconData, String, String)>{
     Icons.near_me,
     'Nearest unvisited site',
     'While you drive, a Live Update shows the distance and direction to the '
-        'nearest unvisited site and offers Check In when you arrive. It runs '
-        'until you swipe the app away in Recents.',
+        'nearest unvisited site and offers Check In when you arrive. It '
+        'keeps running after you close the app, until you turn it off in '
+        'Settings.',
   ),
 };
 

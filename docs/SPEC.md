@@ -238,7 +238,7 @@ In scope, using background sync (Workmanager on mobile, platform services on des
 
 The Nearest Unvisited Site setting, off by default, adds a silent live display of the closest unvisited site: name, distance, direction, Navigate, and Check In within 0.1 mi. `nearest_site_service.dart` picks the site and writes the text for both platforms.
 
-- **Android:** an ongoing notification from a location foreground service. It outlives Back and stops when the app is swiped away.
+- **Android:** an ongoing notification from a location foreground service. It outlives Back and swiping the app away, and stops when the setting is turned off or Android ends the process; opening the app starts it again.
 - **iOS 16.2 or later:** a Live Activity on the Lock Screen and in the Dynamic Island. Location access while using the app is enough, because updates start in the foreground and the `location` background mode keeps the app running. iOS starts it only while the app is open and ends it after eight hours; opening the app starts it again. It also stops when the activity or the app is swiped away. Removing the display then is best effort: if iOS keeps it, it hides the distance and says it is out of date within ten minutes.
 - **iOS arrival alerts:** with location allowed all the time, the same setting also alerts on reaching an unvisited site, even with the app closed. Below iOS 16.2 this is all it does.
 

@@ -128,8 +128,9 @@ liveUpdateText(NearestSite nearest, UnitSystem units, String direction) {
 ///
 /// Android runs it in NearestSiteEngineService, a location foreground service
 /// with its own Flutter engine running [nearestSiteMain], so it keeps
-/// updating after Back closes the app. iOS keeps this engine running in the
-/// background (NearestSiteLiveActivity). Swiping the app away stops both.
+/// updating after Back or a swipe in Recents closes the app. iOS keeps this
+/// engine running in the background (NearestSiteLiveActivity) until the app is
+/// swiped away.
 class NearestSiteService {
   static final NearestSiteService instance = NearestSiteService._();
   NearestSiteService._();

@@ -98,8 +98,9 @@ final class NearestSiteLiveActivity: NSObject, CLLocationManagerDelegate {
     }
   }
 
-  /// Swiping the app away stops the update, as on Android. The process goes
-  /// away on return, so this waits for the activity to be removed.
+  /// Swiping the app away ends the process, so nothing could update the
+  /// distance any more. The process goes away on return, so this waits for the
+  /// activity to be removed.
   func terminate() {
     guard activity != nil else { return }
     let ending = end()
